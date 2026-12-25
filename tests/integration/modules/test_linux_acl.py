@@ -26,6 +26,8 @@ class LinuxAclModuleTest(ModuleCase, AdaptedConfigurationTestCaseMixin):
         self.myfile = os.path.join(RUNTIME_VARS.TMP, "myfile")
         with salt.utils.files.fopen(self.myfile, "w+") as fp:
             fp.write("Hello\n")
+        # Expected ACLs below assume rw-r--r--; don't depend on the umask.
+        os.chmod(self.myfile, 0o644)
         self.mydir = os.path.join(RUNTIME_VARS.TMP, "mydir/isawesome")
         if not os.path.isdir(self.mydir):
             # left behind... Don't fail because of this!

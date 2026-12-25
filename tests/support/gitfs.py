@@ -262,6 +262,21 @@ def webserver_pillar_tests_prep(
         },
     )
     with container.started():
+        # git-http-backend runs as root inside the container, while the
+        # bind-mounted repos are owned by whoever runs the test suite.  Unless
+        # that is root too, git (>= 2.35.2) refuses them with "detected
+        # dubious ownership" and nginx answers 500.
+        for directory in ("public", "private"):
+            for repo in ("repo.git", "extra_repo.git"):
+                ret = container.run(
+                    "git",
+                    "config",
+                    "--system",
+                    "--add",
+                    "safe.directory",
+                    f"/repos/{directory}/{repo}",
+                )
+                assert ret.returncode == 0, ret
         request.cls.repo_root = repos
         request.cls.repo_dir = str(repos / "public")
         request.cls.nginx_port = container.get_host_port_binding(
