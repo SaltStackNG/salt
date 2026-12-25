@@ -220,7 +220,7 @@ def _test_hwclock_sync(system, hwclock_has_compare):
 
 
 @pytest.mark.skipif(check_hostnamectl(), reason="hostnamctl degraded.")
-def test_get_system_date_time(setup_teardown_vars, system, fmt_str):
+def test_get_system_date_time(system, fmt_str):
     """
     Test we are able to get the correct time
     """
@@ -232,7 +232,7 @@ def test_get_system_date_time(setup_teardown_vars, system, fmt_str):
 
 
 @pytest.mark.skipif(check_hostnamectl(), reason="hostnamctl degraded.")
-def test_get_system_date_time_utc(setup_teardown_vars, system, fmt_str):
+def test_get_system_date_time_utc(system, fmt_str):
     """
     Test we are able to get the correct time with utc
     """

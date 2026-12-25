@@ -14,6 +14,12 @@ from salt.netapi.rest_tornado import saltnado
 from tests.support.helpers import TstSuiteLoggingHandler, patched_environ
 from tests.support.mixins import AdaptedConfigurationTestCaseMixin
 
+pytestmark = [
+    # The autouse salt_api_account fixture creates a system account for
+    # eauth "auto", which requires root.
+    pytest.mark.skip_if_not_root,
+]
+
 
 @pytest.fixture(scope="module", autouse=True)
 def salt_api_account(salt_api_account_factory):

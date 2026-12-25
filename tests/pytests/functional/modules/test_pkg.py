@@ -77,7 +77,7 @@ def pkg_name(grains):
     return _pkg
 
 
-@pytest.mark.usefixtures("_refresh_db")
+# Read-only: queries installed packages, no repo refresh (needs root).
 @pytest.mark.requires_salt_modules("pkg.list_pkgs")
 @pytest.mark.slow_test
 def test_list(modules):
@@ -369,7 +369,7 @@ def test_refresh_db(grains, minion_opts):
     assert os.path.isfile(rtag) is False
 
 
-@pytest.mark.usefixtures("_refresh_db")
+# Read-only: queries installed packages, no repo refresh (needs root).
 @pytest.mark.requires_salt_modules("pkg.info_installed")
 @pytest.mark.slow_test
 def test_pkg_info(grains, modules, pkg_name):
