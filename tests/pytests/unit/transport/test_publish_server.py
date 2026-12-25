@@ -26,7 +26,10 @@ def test_transport_publishserver_has_abstractmethods(kind):
 
 @pytest.mark.parametrize("kind", salt.transport.base.TRANSPORTS)
 @pytest.mark.parametrize(
-    "method", salt.transport.base.DaemonizedPublishServer.__abstractmethods__
+    # frozenset iteration order depends on PYTHONHASHSEED; sort so every
+    # xdist worker collects the same test ids.
+    "method",
+    sorted(salt.transport.base.DaemonizedPublishServer.__abstractmethods__),
 )
 def test_transport_publishserver_has_method_signatures(kind, method):
     transport_mod = importlib.import_module(f"salt.transport.{kind}")
