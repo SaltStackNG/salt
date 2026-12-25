@@ -3012,3 +3012,50 @@ def test_build_crl_malformed_date_raises_salt_invocation_error(
         salt.exceptions.SaltInvocationError, match=f"Invalid date.*{timestr}.*"
     ):
         x509.build_crl(ca_key, [{"serial_number": 1, timestr: "booh"}], ca_cert)
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        b"-----BEGIN ENCRYPTED PRIVATE KEY-----",
+        b"-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED",
+    ],
+)
+def test_load_privkey_wrong_passphrase_with_valid_padding(header):
+    """
+    A wrong passphrase decrypts the (CBC) PEM body to garbage. About 1 in 256
+    times that garbage has valid padding, so cryptography fails later with a
+    generic "Could not deserialize key data" instead of "Bad decrypt".  For an
+    encrypted PEM with a passphrase that still means "wrong passphrase", not
+    "this is not a private key".
+    """
+    pem = header + b"\nMIIB\n-----END ENCRYPTED PRIVATE KEY-----\n"
+    with patch(
+        "cryptography.hazmat.primitives.serialization.load_pem_private_key",
+        side_effect=ValueError(
+            "Could not deserialize key data. The data may be in an incorrect "
+            "format, it may be encrypted with an unsupported algorithm, or it "
+            "may be an unsupported key type"
+        ),
+    ):
+        with pytest.raises(x509.InvalidPassword):
+            x509.load_privkey(pem, passphrase="wrong")
+
+
+@pytest.mark.parametrize(
+    "pem",
+    [
+        b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIB\n-----END ENCRYPTED PRIVATE KEY-----\n",
+        b"ENCRYPTED\n-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n",
+    ],
+)
+def test_load_privkey_malformed_pem_with_passphrase(pem):
+    with pytest.raises(x509.PrivDeserializationError):
+        x509.load_privkey(pem, passphrase="password")
+
+
+def test_load_privkey_unencrypted_garbage_still_deserialization_error():
+    """Without the encryption marker the generic error is kept."""
+    pem = b"-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n"
+    with pytest.raises(x509.PrivDeserializationError):
+        x509.load_privkey(pem)
