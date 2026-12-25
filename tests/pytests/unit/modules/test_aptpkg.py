@@ -2739,3 +2739,22 @@ def test_latest_version_with_exclusive_foreign_arch_pkg():
         ret = aptpkg.latest_version("wine32", refresh=False)
     mock_apt_cache.assert_called_once()
     assert ret == "10.0~repack-6"
+
+
+def test_which_does_not_use_systemd_scope(tmp_path):
+    """
+    ``pkg.which`` is a read-only ``dpkg -S`` query: it must not be wrapped
+    in ``systemd-run --scope`` (which needs privileges and may trigger a
+    polkit prompt for unprivileged callers).
+    """
+    path = tmp_path / "somefile"
+    path.touch()
+    run_all = MagicMock(return_value={"stdout": "coreutils: " + str(path)})
+    with patch(
+        "salt.utils.systemd.has_scope", MagicMock(return_value=True)
+    ), patch.dict(
+        aptpkg.__salt__,
+        {"cmd.run_all": run_all, "config.get": MagicMock(return_value=True)},
+    ):
+        assert aptpkg.which(str(path)) == "coreutils"
+    assert run_all.call_args.args[0] == ["dpkg", "-S", str(path)]
