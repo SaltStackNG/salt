@@ -110,7 +110,9 @@ def tinyproxy_container(
     tinyproxy_port,
 ):
     container = salt_factories.get_container(
-        "tinyproxy",
+        # Unique name: parallel test workers would otherwise collide on the
+        # fixed container name ("409 Conflict").
+        random_string("tinyproxy-"),
         image_name="ghcr.io/saltstack/salt-ci-containers/tinyproxy:latest",
         container_run_kwargs={
             "network_mode": "host",
