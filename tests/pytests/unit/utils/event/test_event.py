@@ -1,6 +1,8 @@
 import logging
 import os
+import shutil
 import stat
+import tempfile
 import time
 from pathlib import Path
 
@@ -29,10 +31,15 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def sock_dir(tmp_path):
-    sock_dir_path = tmp_path / "test-socks"
-    sock_dir_path.mkdir(parents=True, exist_ok=True)
-    yield sock_dir_path
+def sock_dir():
+    # Unix socket paths are limited to ~107 bytes. tmp_path (plus the xdist
+    # "popen-gwN" component and long test names) exceeds that, the publisher
+    # then fails to bind and the test hangs, so use a short directory.
+    sock_dir_path = Path(tempfile.mkdtemp(prefix="salt-evt-"))
+    try:
+        yield sock_dir_path
+    finally:
+        shutil.rmtree(sock_dir_path, ignore_errors=True)
 
 
 def _assert_got_event(evt, data, msg=None, expected_failure=False):

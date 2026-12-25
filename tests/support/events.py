@@ -36,11 +36,19 @@ def eventpublisher_process(sock_dir):
     # proc = salt.utils.event.EventPublisher({"sock_dir": sock_dir})
     proc.start()
     try:
-        if os.environ.get("TRAVIS_PYTHON_VERSION", None) is not None:
-            # Travis is slow
-            time.sleep(10)
-        else:
-            time.sleep(8)
+        # Wait until the publisher has actually bound both sockets instead of
+        # sleeping a fixed amount: under heavy load (e.g. pytest-xdist) a
+        # fixed sleep is not enough, and connecting before the socket exists
+        # silently leaves the subscriber disconnected.
+        pub_path = os.path.join(opts["sock_dir"], "master_event_pub.ipc")
+        pull_path = os.path.join(opts["sock_dir"], "master_event_pull.ipc")
+        deadline = time.monotonic() + 60
+        while not (os.path.exists(pub_path) and os.path.exists(pull_path)):
+            if not proc.is_alive():
+                raise RuntimeError("Event publisher process died on startup")
+            if time.monotonic() > deadline:
+                raise TimeoutError("Event publisher did not bind its sockets")
+            time.sleep(0.1)
         yield
     finally:
         clean_proc(proc)

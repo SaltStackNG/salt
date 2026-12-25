@@ -5,7 +5,9 @@ import inspect
 import logging
 import os
 import pathlib
+import shutil
 import signal
+import tempfile
 import threading
 import time
 import uuid
@@ -4097,15 +4099,30 @@ def test_cluster_not_ready_suffix_detector_round_trip():
     assert _is_cluster_not_ready_message(b"cluster not ready") is False
 
 
-async def test_minion_manager_async_stop(io_loop, minion_opts, tmp_path):
+@pytest.fixture
+def short_sock_dir():
+    """
+    A short sock_dir for tests that bind real IPC sockets.  Unix socket paths
+    are limited to ~107 bytes and tmp_path (plus the xdist "popen-gwN"
+    component, long test names and the minion_event_<hash>_pub.ipc file name)
+    exceeds that, which makes the publisher fail to bind and the test hang.
+    """
+    path = tempfile.mkdtemp(prefix="salt-sock-")
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+async def test_minion_manager_async_stop(
+    io_loop, minion_opts, tmp_path, short_sock_dir
+):
     """
     Ensure MinionManager's stop method works correctly and calls the
     stop_async method
     """
     # Setup sock_dir with short path
-    minion_opts["sock_dir"] = str(tmp_path / "sock")
-
-    os.makedirs(minion_opts["sock_dir"])
+    minion_opts["sock_dir"] = short_sock_dir
 
     # Create a MinionManager instance with a mock minion
     mm = salt.minion.MinionManager(minion_opts)
@@ -4161,7 +4178,7 @@ async def test_minion_manager_async_stop(io_loop, minion_opts, tmp_path):
 
 
 async def test_minion_manager_destroy_closes_event_publisher(
-    io_loop, minion_opts, tmp_path
+    io_loop, minion_opts, tmp_path, short_sock_dir
 ):
     """
     Regression test for issue #70175.
@@ -4181,8 +4198,7 @@ async def test_minion_manager_destroy_closes_event_publisher(
     signal handler) used to close these; ``destroy()`` did not, so any
     non-SIGTERM exit leaked them.
     """
-    minion_opts["sock_dir"] = str(tmp_path / "sock")
-    os.makedirs(minion_opts["sock_dir"])
+    minion_opts["sock_dir"] = short_sock_dir
 
     mm = salt.minion.MinionManager(minion_opts)
     mm._bind()
@@ -4824,7 +4840,7 @@ def test_masterminion_destroy_isolates_component_failures():
 
 
 def test_minion_manager_destroy_after_closed_io_loop_does_not_raise(
-    minion_opts, tmp_path
+    minion_opts, tmp_path, short_sock_dir
 ):
     """
     ``MinionManager.destroy()`` must not itself raise "RuntimeError: Event
@@ -4841,8 +4857,7 @@ def test_minion_manager_destroy_after_closed_io_loop_does_not_raise(
     # takes the ``asyncio.new_event_loop()`` branch (giving us a private
     # loop we can safely drive/close ourselves) when there's no loop
     # already running in the current context.
-    minion_opts["sock_dir"] = str(tmp_path / "sock")
-    os.makedirs(minion_opts["sock_dir"])
+    minion_opts["sock_dir"] = short_sock_dir
 
     manager = salt.minion.MinionManager(minion_opts)
     try:
@@ -4909,7 +4924,7 @@ def _assert_no_task_destroyed_warning(records):
 
 
 def test_minion_manager_spawn_minions_keeps_task_reference(
-    minion_opts, connect_master_mock, tmp_path, caplog
+    minion_opts, connect_master_mock, tmp_path, short_sock_dir, caplog
 ):
     """
     ``MinionManager._spawn_minions`` must keep a strong reference to each
@@ -4920,8 +4935,7 @@ def test_minion_manager_spawn_minions_keeps_task_reference(
     then destroy the still-pending Task mid-retry and emit
     ``Task was destroyed but it is pending!``.
     """
-    minion_opts["sock_dir"] = str(tmp_path / "sock")
-    os.makedirs(minion_opts["sock_dir"])
+    minion_opts["sock_dir"] = short_sock_dir
     minion_opts["acceptance_wait_time"] = 0
     minion_opts["master"] = ["127.0.0.1"]
     minion_opts["master_type"] = "failover"
@@ -4996,15 +5010,14 @@ def test_minion_manager_spawn_minions_keeps_task_reference(
 
 
 def test_minion_manager_bind_keeps_publisher_task_reference(
-    minion_opts, tmp_path, caplog
+    minion_opts, tmp_path, short_sock_dir, caplog
 ):
     """
     ``MinionManager._bind`` must route the event-publisher coroutine
     through ``_spawn_background`` so a strong reference is retained
     until the task completes.  See #70748.
     """
-    minion_opts["sock_dir"] = str(tmp_path / "sock")
-    os.makedirs(minion_opts["sock_dir"])
+    minion_opts["sock_dir"] = short_sock_dir
 
     mm = salt.minion.MinionManager(minion_opts)
     try:
