@@ -258,6 +258,14 @@ def verify_env(
                 # If starting the process as root, chown the new dirs
                 if os.getuid() == 0:
                     os.chown(dir_, uid, gid)
+            except FileExistsError as err:
+                # Another process created it between the isdir() check and
+                # makedirs(); that is fine as long as it is a directory.
+                # Ownership is checked and fixed below either way.
+                if not os.path.isdir(dir_):
+                    msg = 'Failed to create directory path "{0}" - {1}\n'
+                    sys.stderr.write(msg.format(dir_, err))
+                    sys.exit(err.errno)
             except OSError as err:
                 msg = 'Failed to create directory path "{0}" - {1}\n'
                 sys.stderr.write(msg.format(dir_, err))
