@@ -1284,6 +1284,8 @@ def test_contents_file(salt_master, salt_call_cli, tmp_path):
 
 
 @pytest.mark.skip_on_windows
+# chown to "nobody" requires root.
+@pytest.mark.skip_if_not_root
 def test_directory_recurse(salt_master, salt_call_cli, tmp_path, grains):
     """
     Test modifying ownership of symlink without affecting the link target's

@@ -6,6 +6,11 @@ import pytest
 
 log = logging.getLogger(__name__)
 
+pytestmark = [
+    # Adds/removes addresses on "lo" and rewrites /etc/hosts.
+    pytest.mark.skip_if_not_root,
+]
+
 
 @pytest.fixture
 def orig_address(etc_hosts):

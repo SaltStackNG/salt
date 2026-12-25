@@ -77,6 +77,8 @@ def non_root_minion(salt_master, salt_factories):
         salt_master.salt_key_cli().run("-d", factory.id, "-y")
 
 
+# Starting a minion as another user ("nobody") requires root.
+@pytest.mark.skip_if_not_root
 @pytest.mark.skipif(shutil.which("sudo") is None, reason="sudo is not available")
 def test_salt_call_preserves_ownership(non_root_minion, salt_call_wrapper):
     """

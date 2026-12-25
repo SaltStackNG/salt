@@ -6,6 +6,11 @@ import pytest
 
 log = logging.getLogger(__name__)
 
+pytestmark = [
+    # Adds/removes addresses on "lo" and rewrites /etc/hosts.
+    pytest.mark.skip_if_not_root,
+]
+
 
 @pytest.mark.skip_unless_on_linux
 def test_dns_change(master, minion, salt_cli, etc_hosts, caplog, master_alive_interval):
