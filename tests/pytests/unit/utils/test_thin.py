@@ -27,7 +27,11 @@ except ImportError:  # pragma: no cover
     fake_backports_dir.mkdir(parents=True, exist_ok=True)
     init_file = fake_backports_dir / "__init__.py"
     init_file.write_text("")
-    backports = types.SimpleNamespace(__file__=str(init_file), __name__="backports")
+    # Must be a real module object: sys.modules entries have to be hashable
+    # (pyfakefs, for one, puts them in a set), and this stays registered for
+    # the rest of the test process.
+    backports = types.ModuleType("backports")
+    backports.__file__ = str(init_file)
     sys.modules["backports"] = backports
 from salt.utils import thin
 from salt.utils.stringutils import to_bytes as bts

@@ -469,6 +469,9 @@ def test_syncwrapper_del_safety_net_calls_close_70175():
     assert not asyncio_loop.is_closed()
     assert sync.obj is not None
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del sync
@@ -528,6 +531,9 @@ def test_syncwrapper_del_forked_child_does_not_touch_parent_resources_70175(
     # reference has to survive so we can assert on it after GC.
     monkeypatch.setattr("salt.utils.asynchronous.os.getpid", lambda: creator_pid + 1)
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del sync

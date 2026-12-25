@@ -160,6 +160,9 @@ def test_fire_master_context_managed_no_unclosed_warnings(tmp_path):
     )
     n_iterations = 50
     with patch.dict(event.__opts__, opts):
+        # Finalize garbage from earlier tests first so its warnings
+        # are not attributed to the code under test.
+        gc.collect()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", ResourceWarning)
             warnings.simplefilter("always")

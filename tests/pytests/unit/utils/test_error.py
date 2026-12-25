@@ -66,6 +66,13 @@ def test_fire_exception_context_managed_no_unclosed_warnings(tmp_path):
     )
     n_iterations = 50
 
+    # Finalize garbage left by earlier tests in this process *before*
+    # recording: otherwise their unclosed-resource warnings (e.g. a leaked
+    # AsyncReqChannel SyncWrapper) are emitted by the gc.collect() below and
+    # get blamed on fire_exception.
+    gc.collect()
+    gc.collect()
+
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ResourceWarning)
         warnings.simplefilter("always")

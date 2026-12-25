@@ -1457,6 +1457,9 @@ async def test_publish_server_close_closes_cached_publishers(master_opts):
         assert pub_a._closing is False
         assert pub_b._closing is False
 
+        # Finalize garbage from earlier tests first so its warnings
+        # are not attributed to the code under test.
+        gc.collect()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             server.close()
@@ -2544,6 +2547,9 @@ def test_publish_server_del_safety_net_calls_close_70175(master_opts):
     server.io_loop = saved_io_loop
     server._async_pub_by_loop = {"loop-key": (stale_pub, MagicMock())}
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del server
@@ -2593,6 +2599,9 @@ def test_tcppubserverpublisher_del_safety_net_calls_close_70175():
     publisher.stream = fake_stream
     assert publisher._closing is False
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del publisher
@@ -2655,6 +2664,9 @@ def test_publish_server_del_forked_child_does_not_close_parent_fds_70175(
     # a forked child.
     monkeypatch.setattr("salt.transport.tcp.os.getpid", lambda: creator_pid + 1)
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del server
@@ -2705,6 +2717,9 @@ def test_tcppubserverpublisher_del_forked_child_does_not_close_parent_fd_70175(
 
     monkeypatch.setattr("salt.transport.tcp.os.getpid", lambda: creator_pid + 1)
 
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del publisher
