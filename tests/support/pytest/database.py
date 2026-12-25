@@ -269,7 +269,10 @@ def check_container_started(timeout_at, container, container_test):
         except APIError:
             log.exception("Failed to run start check")
         time.sleep(sleeptime)
-        sleeptime *= 2
+        # Cap the back-off: uncapped doubling (…, 16, 32s) leaves the last
+        # probe past the deadline, so a database that becomes ready a bit
+        # late under load is never seen as started.
+        sleeptime = min(sleeptime * 2, 5)
     else:
         return False
     time.sleep(0.5)
@@ -334,18 +337,26 @@ def make_postgresql_backend(salt_factories, postgresql_image):
     )
 
     def _test():
+        # Probe over TCP: during initialisation the image runs a temporary
+        # server that only listens on the unix socket and is then restarted,
+        # so a socket probe reports "ready" too early and tests lose their
+        # connection when the real server comes up.
         return container.run(
             "psql",
+            "--host=127.0.0.1",
             f"--user={postgresql_combo.user}",
+            "--dbname",
             postgresql_combo.database,
-            "-e",
+            "-c",
             "SELECT 1",
-            environment={"PG_PASSWORD": postgresql_combo.passwd},
+            environment={"PGPASSWORD": postgresql_combo.passwd},
         )
 
     container.before_start(set_container_name_before_start, container)
     container.container_start_check(check_container_started, container, _test)
-    with container.started():
+    # Database initialisation is slow when many containers start at once
+    # (pytest-xdist); the 60s salt-factories default is not enough there.
+    with container.started(start_timeout=180):
         postgresql_combo.container = container
         postgresql_combo.port = container.get_host_port_binding(
             5432, protocol="tcp", ipv6=False
@@ -395,8 +406,13 @@ def make_mysql_backend(salt_factories, mysql_image, request):
     )
 
     def _test():
+        # Probe over TCP: the image's init phase runs a temporary server with
+        # --skip-networking and then restarts it, so a unix-socket probe
+        # reports "ready" too early ("Lost connection to MySQL server").
         return container.run(
             "mysql",
+            "--protocol=TCP",
+            "--host=127.0.0.1",
             f"--user={mysql_combo.user}",
             f"--password={mysql_combo.passwd}",
             "-e",
@@ -405,7 +421,9 @@ def make_mysql_backend(salt_factories, mysql_image, request):
 
     container.before_start(set_container_name_before_start, container)
     container.container_start_check(check_container_started, container, _test)
-    with container.started():
+    # Database initialisation is slow when many containers start at once
+    # (pytest-xdist); the 60s salt-factories default is not enough there.
+    with container.started(start_timeout=180):
         mysql_combo.container = container
         mysql_combo.port = container.get_host_port_binding(
             3306, protocol="tcp", ipv6=False

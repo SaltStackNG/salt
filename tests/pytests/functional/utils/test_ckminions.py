@@ -630,6 +630,10 @@ def test_wildcard_root_targets_scan_documents(ckminions, greedy):
     assert set(result["minions"]) == set(reference["minions"]) == {"ubuntu", "centos"}
 
 
+# The test body stores 500 minions one row at a time; against a real database
+# container that is shared with many parallel workers this exceeds the global
+# 90s per-test default (tests/conftest.py).
+@pytest.mark.timeout(300, func_only=True)
 def test_terms_lookup_uses_gin_index(ckminions):
     ck = ckminions({f"minion-{idx}": {"os": f"os-{idx}"} for idx in range(500)})
     _require_terms(ck)
