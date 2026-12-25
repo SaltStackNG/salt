@@ -23,6 +23,9 @@ import pathlib
 import time
 
 import pytest
+from saltfactories.utils import random_string
+
+from tests.conftest import FIPS_TESTRUN
 
 pytestmark = [
     pytest.mark.slow_test,
@@ -45,13 +48,24 @@ def _wait_for(predicate, timeout=30, interval=0.1, msg="condition"):
 
 
 @pytest.fixture
-def running_minion(salt_master, salt_minion_factory):
+def running_minion(salt_master):
     """
-    Fresh minion per test so the proc-dir assertion cannot be polluted by
-    other test jobs.
+    Use a dedicated minion because this test terminates it while the
+    package-scoped salt_minion fixture may still be in use.
     """
-    with salt_minion_factory.started(start_timeout=60):
-        yield salt_minion_factory
+    factory = salt_master.salt_minion_daemon(
+        random_string("graceful-stop-"),
+        overrides={
+            "fips_mode": FIPS_TESTRUN,
+            "encryption_algorithm": "OAEP-SHA224" if FIPS_TESTRUN else "OAEP-SHA1",
+            "signing_algorithm": "PKCS1v15-SHA224" if FIPS_TESTRUN else "PKCS1v15-SHA1",
+        },
+    )
+    factory.after_terminate(
+        pytest.helpers.remove_stale_minion_key, salt_master, factory.id
+    )
+    with factory.started(start_timeout=60):
+        yield factory
 
 
 def _minion_proc_dir(minion):

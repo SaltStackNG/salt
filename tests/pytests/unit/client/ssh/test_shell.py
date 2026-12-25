@@ -229,17 +229,20 @@ def test_ssh_shell_send_makedirs_on_relative_filename_skips_exec(caplog):
 
 @pytest.fixture
 def _mock_bin_paths():
-    with patch("salt.utils.path.which") as mock_which:
-        mock_which.side_effect = lambda x: {
-            "ssh-keygen": "/custom/ssh-keygen",
-            "ssh": "/custom/ssh",
-            "scp": "/custom/scp",
-        }.get(x, None)
-        importlib.reload(shell)
-        try:
-            yield
-        finally:
+    try:
+        with patch("salt.utils.path.which") as mock_which:
+            mock_which.side_effect = lambda x: {
+                "ssh-keygen": "/custom/ssh-keygen",
+                "ssh": "/custom/ssh",
+                "scp": "/custom/scp",
+            }.get(x, None)
             importlib.reload(shell)
+            yield
+    finally:
+        # Reload only after the patch is gone, otherwise the module keeps
+        # the fake /custom/* binary paths for every later test in the
+        # same process.
+        importlib.reload(shell)
 
 
 @pytest.mark.usefixtures("_mock_bin_paths")

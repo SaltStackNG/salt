@@ -348,10 +348,14 @@ def test_event_unpack_with_SaltDeserializationError(sock_dir):
             evt1 = me.get_event(tag="")
         _assert_got_event(evt2, {"data": "foo2"}, expected_failure=True)
         assert evt1 is None
-        assert (
-            mock_log_warning.mock_calls[0].args[0]
+        # Not necessarily the first warning: the GC may finalize an unclosed
+        # SaltEvent leaked by another test and warn while this one runs.
+        assert any(
+            call.args
+            and call.args[0]
             == "SaltDeserializationError on unpacking data, the payload could be incomplete"
-        )
+            for call in mock_log_warning.mock_calls
+        ), mock_log_warning.mock_calls
         # On 3007.x, SaltDeserializationError in _get_event is caught and
         # logged at debug level via the leak-fix hardening (single bad IPC
         # frame must not kill the subscriber). Verify the skip-and-continue
@@ -535,6 +539,9 @@ def test_saltevent_del_warns_when_unclosed(minion_opts):
     ev = salt.utils.event.SaltEvent("minion", opts=minion_opts, listen=False)
     # Stand in the pusher slot so ``__del__``'s "unclosed" check sees state.
     ev.pusher = object()
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del ev
@@ -561,6 +568,9 @@ def test_saltevent_del_silent_when_closed(minion_opts):
     ev = salt.utils.event.SaltEvent("minion", opts=minion_opts, listen=False)
     assert ev.subscriber is None
     assert ev.pusher is None
+    # Finalize garbage from earlier tests first so its warnings
+    # are not attributed to the code under test.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         del ev
