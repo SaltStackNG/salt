@@ -300,9 +300,12 @@ def test_list_acc_eauth_bad_creds(salt_key_cli, salt_eauth_account):
     )
 
 
-def test_list_acc_wrong_eauth(salt_key_cli, salt_eauth_account):
+def test_list_acc_wrong_eauth(salt_key_cli):
     """
     test salt-key -l with wrong eauth
+
+    The eauth backend is rejected before any credentials are checked, so no
+    real system account (which would require root to create) is needed.
     """
     ret = salt_key_cli.run(
         "-l",
@@ -310,9 +313,9 @@ def test_list_acc_wrong_eauth(salt_key_cli, salt_eauth_account):
         "--eauth",
         "wrongeauth",
         "--username",
-        salt_eauth_account.username,
+        "saltdev-eauth",
         "--password",
-        salt_eauth_account.password,
+        "saltdev",
     )
     assert ret.returncode == 0, ret
     assert re.search(
