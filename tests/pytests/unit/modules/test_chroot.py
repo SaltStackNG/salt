@@ -9,6 +9,7 @@ import pytest
 
 import salt.loader.context
 import salt.modules.chroot as chroot
+import salt.utils.files
 import salt.utils.platform
 from salt.exceptions import CommandExecutionError
 from tests.support.mock import MagicMock, patch
@@ -33,12 +34,62 @@ def configure_loader_modules():
     }
 
 
-def test__create_and_execute_salt_state():
+def test__create_and_execute_salt_state(tmp_path):
+    # Use a real root: with root="" mkdtemp() would create the temporary
+    # directory in the current working directory.
     with patch("salt.client.ssh.wrapper.state._cleanup_slsmod_low_data", MagicMock()):
         with patch("salt.utils.hashutils.get_hash", MagicMock(return_value="deadbeaf")):
             with patch("salt.fileclient.get_file_client", MagicMock()):
                 with patch("salt.modules.chroot.call", MagicMock()):
-                    chroot._create_and_execute_salt_state("", {}, {}, False, "md5")
+                    chroot._create_and_execute_salt_state(
+                        str(tmp_path), {}, {}, False, "md5"
+                    )
+
+
+@pytest.mark.parametrize("failure", [None, "get_hash", "mkdtemp", "rm_rf"])
+def test__create_and_execute_salt_state_cleans_up(tmp_path, failure, monkeypatch):
+    """
+    Both the temporary directory created inside the chroot and the state
+    tarball generated on the host must be removed afterwards.
+    """
+    root = tmp_path / "chroot"
+    root.mkdir()
+    host_tmp = tmp_path / "host"
+    host_tmp.mkdir()
+    trans_tar = host_tmp / "trans.tgz"
+    trans_tar.write_bytes(b"tarball")
+
+    with patch(
+        "salt.client.ssh.wrapper.state._cleanup_slsmod_low_data", MagicMock()
+    ), patch(
+        "salt.client.ssh.state.prep_trans_tar", MagicMock(return_value=str(trans_tar))
+    ), patch(
+        "salt.fileclient.get_file_client", MagicMock()
+    ), patch(
+        "salt.modules.chroot.call", MagicMock(return_value={"ret": True})
+    ), patch.dict(
+        chroot.__utils__, {"files.rm_rf": salt.utils.files.rm_rf}
+    ):
+        if failure:
+            fail = MagicMock(side_effect=OSError(failure))
+            if failure == "rm_rf":
+                chroot.__utils__["files.rm_rf"] = fail
+            elif failure == "get_hash":
+                monkeypatch.setattr("salt.utils.hashutils.get_hash", fail)
+            else:
+                monkeypatch.setattr("tempfile.mkdtemp", fail)
+            with pytest.raises(OSError, match=failure):
+                chroot._create_and_execute_salt_state(
+                    str(root), {}, {}, False, "md5"
+                )
+        else:
+            assert chroot._create_and_execute_salt_state(
+                str(root), {}, {}, False, "md5"
+            ) == {"ret": True}
+
+    if failure != "rm_rf":
+        assert list(root.iterdir()) == []
+    assert not trans_tar.exists()
 
 
 def test_exist():

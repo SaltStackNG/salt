@@ -250,29 +250,28 @@ def _create_and_execute_salt_state(root, chunks, file_refs, test, hash_type):
             __pillar__.value(),
             root,
         )
-    trans_tar_sum = salt.utils.hashutils.get_hash(trans_tar, hash_type)
-
-    ret = None
-
-    # Create a temporary directory inside the chroot where we can move
-    # the salt_state.tgz
-    salt_state_path = tempfile.mkdtemp(dir=root)
-    salt_state_path = os.path.join(salt_state_path, "salt_state.tgz")
-    salt_state_path_in_chroot = salt_state_path.replace(root, "", 1)
     try:
-        salt.utils.files.copyfile(trans_tar, salt_state_path)
-        ret = call(
-            root,
-            "state.pkg",
-            salt_state_path_in_chroot,
-            test=test,
-            pkg_sum=trans_tar_sum,
-            hash_type=hash_type,
-        )
+        trans_tar_sum = salt.utils.hashutils.get_hash(trans_tar, hash_type)
+        salt_state_dir = tempfile.mkdtemp(dir=root)
+        try:
+            salt_state_path = os.path.join(salt_state_dir, "salt_state.tgz")
+            salt_state_path_in_chroot = salt_state_path.replace(root, "", 1)
+            salt.utils.files.copyfile(trans_tar, salt_state_path)
+            return call(
+                root,
+                "state.pkg",
+                salt_state_path_in_chroot,
+                test=test,
+                pkg_sum=trans_tar_sum,
+                hash_type=hash_type,
+            )
+        finally:
+            __utils__["files.rm_rf"](salt_state_dir)
     finally:
-        __utils__["files.rm_rf"](salt_state_path)
-
-    return ret
+        try:
+            os.remove(trans_tar)
+        except FileNotFoundError:
+            pass
 
 
 def sls(root, mods, saltenv="base", test=None, exclude=None, **kwargs):
