@@ -18,8 +18,12 @@ from tests.support.runtests import RUNTIME_VARS
 # Setup logging
 log = logging.getLogger(__name__)
 
+# Under RUNTIME_VARS.TMP (per pytest-xdist worker) rather than a fixed
+# directory directly under /tmp that parallel workers would share.
 ARCHIVE_DIR = (
-    os.path.join("c:/", "tmp") if salt.utils.platform.is_windows() else "/tmp/archive"
+    os.path.join("c:/", "tmp")
+    if salt.utils.platform.is_windows()
+    else os.path.join(RUNTIME_VARS.TMP, "archive")
 )
 
 ARCHIVE_NAME = "custom.tar.gz"
@@ -426,7 +430,7 @@ class ArchiveTest(ModuleCase, SaltReturnAssertsMixin):
         test archive.extracted with local file and trim_output set to 1
         """
         expected_changes = {
-            "directories_created": ["/tmp/archive/"],
+            "directories_created": [ARCHIVE_DIR + "/"],
             "extracted_files": ["custom"],
         }
         ret = self.run_state(
@@ -442,7 +446,7 @@ class ArchiveTest(ModuleCase, SaltReturnAssertsMixin):
 
         self.assertSaltTrueReturn(ret)
         self._check_extracted(self.untar_file)
-        state_ret = ret["archive_|-/tmp/archive_|-/tmp/archive_|-extracted"]
+        state_ret = ret[f"archive_|-{ARCHIVE_DIR}_|-{ARCHIVE_DIR}_|-extracted"]
         self.assertTrue(
             state_ret["comment"].endswith("Output was trimmed to 1 number of lines")
         )

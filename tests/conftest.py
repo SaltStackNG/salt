@@ -974,8 +974,17 @@ def salt_factories_default_root_dir(salt_factories_default_root_dir):
     # ``$TMPDIR/salt-factories-stsuite``) to avoid using ``/tmp/stsuite``.
     env_root = os.environ.get("SALT_PYTEST_FACTORIES_ROOT")
     if env_root:
-        return pathlib.Path(env_root)
-    return salt_factories_default_root_dir / "stsuite"
+        root = pathlib.Path(env_root)
+    else:
+        root = salt_factories_default_root_dir / "stsuite"
+    # salt-factories picks per-daemon directories as "<id>", "<id>_1", ... with
+    # a check-then-mkdir that is not safe across processes.  pytest-xdist
+    # workers sharing one root end up writing the same config/cache dirs
+    # (corrupted YAML, FileExistsError), so give each worker its own root.
+    xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if xdist_worker:
+        root = root / xdist_worker
+    return root
 
 
 @pytest.fixture(scope="session")
