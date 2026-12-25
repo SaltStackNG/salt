@@ -3425,7 +3425,8 @@ def which(path):
     else:
         log.debug("%s is not absolute path", filepath)
         return False
-    cmd_ret = _call_apt(cmd)
+    # Read-only query: no need for a transient systemd scope.
+    cmd_ret = _call_apt(cmd, scope=False)
     if "no path found matching pattern" in cmd_ret["stdout"]:
         return None
     pkg = cmd_ret["stdout"].split(":")[0]
