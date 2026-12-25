@@ -162,6 +162,39 @@ def test_verify_env(tmp_path):
 
 
 @pytest.mark.skip_on_windows(reason="No verify_env Windows")
+def test_verify_env_dir_created_concurrently(tmp_path):
+    """
+    Another process may create the directory between verify_env's
+    ``isdir`` check and its ``makedirs`` call (e.g. several daemons sharing
+    a cachedir starting at once).  That must not abort with SystemExit.
+    """
+    var_dir = tmp_path / "root" / "var" / "cache"
+    real_makedirs = os.makedirs
+
+    def _racing_makedirs(name, *args, **kwargs):
+        # Simulate the other process winning the race.
+        real_makedirs(name)
+        raise FileExistsError(17, "File exists", str(name))
+
+    with patch("os.makedirs", _racing_makedirs):
+        salt.utils.verify.verify_env(
+            [str(var_dir)], getpass.getuser(), root_dir=str(tmp_path / "root")
+        )
+    assert var_dir.is_dir()
+
+
+@pytest.mark.skip_on_windows(reason="No verify_env Windows")
+def test_verify_env_path_exists_as_file(tmp_path):
+    """A non-directory in the way is still a hard error."""
+    not_a_dir = tmp_path / "not-a-dir"
+    not_a_dir.write_text("")
+    with pytest.raises(SystemExit):
+        salt.utils.verify.verify_env(
+            [str(not_a_dir)], getpass.getuser(), root_dir=str(tmp_path)
+        )
+
+
+@pytest.mark.skip_on_windows(reason="No verify_env Windows")
 @pytest.mark.parametrize("pki_dir_as_list", [False, True])
 @pytest.mark.parametrize(
     "start_mode,expected_mode",
