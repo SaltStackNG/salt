@@ -5,6 +5,7 @@ import re
 import subprocess
 
 import pytest
+from pytestshellutils.utils import ports
 
 import salt.utils.platform
 from tests.conftest import FIPS_TESTRUN
@@ -199,6 +200,10 @@ def cluster_master_1(request, salt_factories, cluster_pki_path, cluster_cache_pa
     }
     config_overrides = {
         "interface": "127.0.0.1",
+        # The default cluster_pool_port (4520) is fixed; clusters started by
+        # parallel test workers would collide on 127.0.0.1:4520.  Peers copy
+        # this port from master_1.
+        "cluster_pool_port": ports.get_unused_localhost_port(),
         "cluster_id": "master_cluster",
         "cluster_peers": [
             "127.0.0.2",
@@ -267,6 +272,7 @@ def cluster_master_2(salt_factories, cluster_master_1):
     for key in (
         "ret_port",
         "publish_port",
+        "cluster_pool_port",
     ):
         config_overrides[key] = cluster_master_1.config[key]
     factory = salt_factories.salt_master_daemon(
@@ -316,6 +322,7 @@ def cluster_master_3(salt_factories, cluster_master_1):
     for key in (
         "ret_port",
         "publish_port",
+        "cluster_pool_port",
     ):
         config_overrides[key] = cluster_master_1.config[key]
     factory = salt_factories.salt_master_daemon(
@@ -378,6 +385,7 @@ def cluster_master_4(
     for key in (
         "ret_port",
         "publish_port",
+        "cluster_pool_port",
     ):
         config_overrides[key] = cluster_master_1.config[key]
     factory = salt_factories.salt_master_daemon(
@@ -506,6 +514,8 @@ def cluster_master_1_isolated(
         cluster_file_roots_path_isolated,
         cluster_pillar_roots_path_isolated,
     )
+    # See cluster_master_1: avoid the fixed default pool port under xdist.
+    config_overrides["cluster_pool_port"] = ports.get_unused_localhost_port()
     factory = salt_factories.salt_master_daemon(
         "127.0.0.1",
         defaults=config_defaults,
@@ -539,7 +549,7 @@ def cluster_master_2_isolated(
         cluster_file_roots_path_isolated,
         cluster_pillar_roots_path_isolated,
     )
-    for key in ("ret_port", "publish_port"):
+    for key in ("ret_port", "publish_port", "cluster_pool_port"):
         config_overrides[key] = cluster_master_1_isolated.config[key]
     factory = salt_factories.salt_master_daemon(
         "127.0.0.2",
@@ -574,7 +584,7 @@ def cluster_master_3_isolated(
         cluster_file_roots_path_isolated,
         cluster_pillar_roots_path_isolated,
     )
-    for key in ("ret_port", "publish_port"):
+    for key in ("ret_port", "publish_port", "cluster_pool_port"):
         config_overrides[key] = cluster_master_1_isolated.config[key]
     factory = salt_factories.salt_master_daemon(
         "127.0.0.3",
@@ -609,7 +619,7 @@ def _build_cluster_master_4_isolated_factory(
         cluster_file_roots_path_isolated,
         cluster_pillar_roots_path_isolated,
     )
-    for key in ("ret_port", "publish_port"):
+    for key in ("ret_port", "publish_port", "cluster_pool_port"):
         config_overrides[key] = cluster_master_1_isolated.config[key]
     return salt_factories.salt_master_daemon(
         "127.0.0.4",

@@ -28,6 +28,7 @@ import shutil
 import time
 
 import pytest
+from pytestshellutils.utils import ports
 
 import salt.cache
 
@@ -182,6 +183,8 @@ def test_isolated_master_with_unreachable_peers_self_elects(
     config_overrides = {
         "interface": "127.0.0.1",
         "cluster_id": "lonely_cluster",
+        # Avoid the fixed default pool port (4520) under xdist.
+        "cluster_pool_port": ports.get_unused_localhost_port(),
         # 127.0.0.50/.51 are loopback addresses where no daemon is
         # bound; the kernel returns ECONNREFUSED *immediately* rather
         # than waiting on the TCP connect timeout.  RFC 5737 TEST-NET
