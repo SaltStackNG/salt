@@ -1049,6 +1049,22 @@ def load_privkey(pk, passphrase=None, get_encoding=False):
                 raise MissingPassword() from err
             if "but private key is not encrypted" in err_str:
                 raise SuperfluousPassword() from err
+            if (
+                passphrase is not None
+                and err_str.startswith("Could not deserialize key data")
+                and "ASN.1 parsing error" not in err_str
+                and re.search(
+                    rb"(?m)^-----BEGIN (?:ENCRYPTED PRIVATE KEY-----\r?$|"
+                    rb"(?:RSA|DSA|EC) PRIVATE KEY-----\r?\n"
+                    rb"Proc-Type: *4, *ENCRYPTED\r?$)",
+                    pk,
+                )
+            ):
+                # A wrong passphrase decrypts the CBC-encrypted body to
+                # garbage; ~1/256 of the time its padding happens to be
+                # valid and loading fails later with a generic
+                # "Could not deserialize key data" instead of "Bad decrypt".
+                raise InvalidPassword() from err
             raise PrivDeserializationError(
                 "Could not load PEM-encoded private key"
             ) from err
