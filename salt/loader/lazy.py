@@ -1265,13 +1265,16 @@ class LazyLoader(salt.utils.lazy.LazyDict):
             else:
                 default = None
             named_context = loader_context.named_context(p_name, default)
-            if mod_named_context is None:
-                setattr(mod, p_name, named_context)
-            elif named_context != mod_named_context:
+            # Only compare NamedLoaderContext to NamedLoaderContext (identity
+            # of loader context + name).  Comparing against a plain
+            # module-level value would evaluate named_context against the
+            # *current* loader, which may not pack this dunder.
+            if mod_named_context is not None and not (
+                isinstance(mod_named_context, salt.loader.context.NamedLoaderContext)
+                and named_context == mod_named_context
+            ):
                 log.debug("Override  %s: %s", p_name, mod)
-                setattr(mod, p_name, named_context)
-            else:
-                setattr(mod, p_name, named_context)
+            setattr(mod, p_name, named_context)
 
         if self.pack_self is not None:
             mod_named_context = getattr(mod, self.pack_self, None)
@@ -1280,13 +1283,16 @@ class LazyLoader(salt.utils.lazy.LazyDict):
             else:
                 default = None
             named_context = loader_context.named_context(self.pack_self, default)
-            if mod_named_context is None:
-                setattr(mod, self.pack_self, named_context)
-            elif named_context != mod_named_context:
+            # Only compare NamedLoaderContext to NamedLoaderContext (identity
+            # of loader context + name).  Comparing against a plain
+            # module-level value would evaluate named_context against the
+            # *current* loader, which may not pack this dunder.
+            if mod_named_context is not None and not (
+                isinstance(mod_named_context, salt.loader.context.NamedLoaderContext)
+                and named_context == mod_named_context
+            ):
                 log.debug("Override  %s: %s", self.pack_self, mod)
-                setattr(mod, self.pack_self, named_context)
-            else:
-                setattr(mod, self.pack_self, named_context)
+            setattr(mod, self.pack_self, named_context)
 
         module_name = mod.__name__.rsplit(".", 1)[-1]
 
