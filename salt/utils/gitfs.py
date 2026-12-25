@@ -3320,7 +3320,7 @@ class GitBase:
                     val = ["branch", "tag", "sha"]
                 elif param == "disable_saltenv_mapping":
                     val = False
-                elif param == "fallback":
+                elif param in ("fallback", "proxy"):
                     val = ""
                 else:
                     log.critical(
