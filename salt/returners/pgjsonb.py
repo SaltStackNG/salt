@@ -214,28 +214,22 @@ __virtualname__ = "pgjsonb"
 
 def _has_cluster_path_column(cur):
     """
-    Probe ``information_schema`` for the optional ``cluster_path``
+    Probe ``pg_catalog.pg_attribute`` for the optional ``cluster_path``
     column on ``salt_returns`` (RFC item 9).
 
-    Returns ``True`` on hit, ``False`` otherwise.  Caches on the
-    cursor's connection so the probe cost is amortised across every
-    insert that reuses the same connection pool slot.
+    Returns ``True`` on hit, ``False`` otherwise.  The result is not
+    cached: every call opens a fresh connection (see ``_get_serv``), and
+    psycopg2 connections do not accept arbitrary attributes anyway.
     """
-    conn = cur.connection
-    cached = getattr(conn, "_salt_cluster_path_column_present", None)
-    if cached is not None:
-        return cached
     try:
         cur.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_name = 'salt_returns' "
-            "AND column_name = 'cluster_path' LIMIT 1"
+            "SELECT 1 FROM pg_catalog.pg_attribute "
+            "WHERE attrelid = 'salt_returns'::regclass "
+            "AND attname = 'cluster_path' AND NOT attisdropped"
         )
-        present = cur.fetchone() is not None
+        return cur.fetchone() is not None
     except psycopg2.DatabaseError:
-        present = False
-    conn._salt_cluster_path_column_present = present  # pylint: disable=protected-access
-    return present
+        return False
 
 
 def __virtual__():
@@ -368,6 +362,10 @@ def returner(ret):
                     ),
                 )
             else:
+                # Without the column there is nowhere to persist
+                # cluster_path; keep it out of full_ret too so get_jid
+                # does not surface it from the blob on this schema.
+                cleaned_return.pop("cluster_path", None)
                 sql = """INSERT INTO salt_returns
                         (fun, jid, return, id, success, full_ret, alter_time)
                         VALUES (%s, %s, %s, %s, %s, %s, to_timestamp(%s))"""

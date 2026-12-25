@@ -219,3 +219,23 @@ def test_returner_unicode_exception():
 
         assert return_val is not None, None
         assert return_val == expected
+
+
+class _SlottedConnection:
+    """Mimics ``psycopg2.extensions.connection``: a C type with no
+    ``__dict__``, so arbitrary attributes cannot be set on it."""
+
+    __slots__ = ()
+
+
+@pytest.mark.skipif(
+    not postgres_local_cache.HAS_POSTGRES, reason="psycopg2 not installed"
+)
+@pytest.mark.parametrize("row", [(1,), None])
+def test_has_cluster_path_column_connection_without_dict(row):
+    """The probe must not try to cache on the connection object: real
+    psycopg2 connections reject arbitrary attributes."""
+    cur = MagicMock()
+    cur.connection = _SlottedConnection()
+    cur.fetchone.return_value = row
+    assert postgres_local_cache._has_cluster_path_column(cur) is (row is not None)
