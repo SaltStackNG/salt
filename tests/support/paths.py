@@ -70,7 +70,12 @@ else:
         _tmp_disambig = str(os.geteuid())
     except AttributeError:
         _tmp_disambig = "0"
-TMP = os.path.join(SYS_TMP_DIR, f"salt-tests-tmpdir-{_tmp_disambig}")
+# pytest-xdist workers each run their own daemons; sharing these trees makes
+# them overwrite each other's SLS files, minion configs, etc.  Daemons inherit
+# PYTEST_XDIST_WORKER from the worker, so both sides agree on the paths.
+_xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
+_worker_suffix = f"-{_xdist_worker}" if _xdist_worker else ""
+TMP = os.path.join(SYS_TMP_DIR, f"salt-tests-tmpdir-{_tmp_disambig}{_worker_suffix}")
 TMP_ROOT_DIR = os.path.join(TMP, "rootdir")
 FILES = os.path.join(INTEGRATION_TEST_DIR, "files")
 BASE_FILES = os.path.join(INTEGRATION_TEST_DIR, "files", "file", "base")
@@ -78,10 +83,14 @@ PROD_FILES = os.path.join(INTEGRATION_TEST_DIR, "files", "file", "prod")
 PYEXEC = "python{}.{}".format(*sys.version_info)
 MOCKBIN = os.path.join(INTEGRATION_TEST_DIR, "mockbin")
 SCRIPT_DIR = os.path.join(CODE_DIR, "scripts")
-TMP_STATE_TREE = os.path.join(SYS_TMP_DIR, "salt-temp-state-tree")
-TMP_PILLAR_TREE = os.path.join(SYS_TMP_DIR, "salt-temp-pillar-tree")
-TMP_PRODENV_STATE_TREE = os.path.join(SYS_TMP_DIR, "salt-temp-prodenv-state-tree")
-TMP_PRODENV_PILLAR_TREE = os.path.join(SYS_TMP_DIR, "salt-temp-prodenv-pillar-tree")
+TMP_STATE_TREE = os.path.join(SYS_TMP_DIR, f"salt-temp-state-tree{_worker_suffix}")
+TMP_PILLAR_TREE = os.path.join(SYS_TMP_DIR, f"salt-temp-pillar-tree{_worker_suffix}")
+TMP_PRODENV_STATE_TREE = os.path.join(
+    SYS_TMP_DIR, f"salt-temp-prodenv-state-tree{_worker_suffix}"
+)
+TMP_PRODENV_PILLAR_TREE = os.path.join(
+    SYS_TMP_DIR, f"salt-temp-prodenv-pillar-tree{_worker_suffix}"
+)
 TMP_CONF_DIR = TMP_MINION_CONF_DIR = os.path.join(TMP, "config")
 TMP_SUB_MINION_CONF_DIR = os.path.join(TMP_CONF_DIR, "sub-minion")
 TMP_SYNDIC_MINION_CONF_DIR = os.path.join(TMP_CONF_DIR, "syndic-minion")
