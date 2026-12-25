@@ -20,6 +20,7 @@ import logging
 import pathlib
 import textwrap
 import time
+from contextlib import ExitStack
 
 import pytest
 from pytestshellutils.exceptions import FactoryNotStarted
@@ -205,35 +206,37 @@ def test_auth_starved_without_routing(master_without_routing):
             for i in range(SATURATING_MINION_COUNT)
         ]
 
-        for minion in saturating_minions:
-            try:
-                minion.start()
-            except FactoryNotStarted:
-                # Some saturating minions may fail on their own — that is fine,
-                # we only need them to fire pillar requests.
-                pass
-
-        # Give the saturation traffic a moment to reach the workers.
-        time.sleep(2)
-
-        # Now attempt to authenticate a brand-new minion while the pool is
-        # saturated.  This should time out because no worker is free to handle
-        # the ``_auth`` request.
-        auth_minion = master_without_routing.salt_minion_daemon(
-            random_string("auth-victim-"),
-            defaults=_minion_defaults(),
-        )
-
         auth_started = False
-        try:
-            auth_minion.start(start_timeout=AUTH_TIMEOUT, max_start_attempts=1)
-            auth_started = True
-        except FactoryNotStarted:
-            log.info("Auth minion failed to start as expected (workers starved).")
-        finally:
-            auth_minion.terminate()
+        # One try/finally around *all* daemon starts: if pytest-timeout fires
+        # while a saturating minion is still starting, the minions must still
+        # be terminated, otherwise they outlive the test run.
+        with ExitStack() as cleanup:
             for minion in saturating_minions:
-                minion.terminate()
+                cleanup.callback(minion.terminate)
+            for minion in saturating_minions:
+                try:
+                    minion.start()
+                except FactoryNotStarted:
+                    # Some saturating minions may fail on their own — that is
+                    # fine, we only need them to fire pillar requests.
+                    pass
+
+            # Give the saturation traffic a moment to reach the workers.
+            time.sleep(2)
+
+            # Now attempt to authenticate a brand-new minion while the pool is
+            # saturated.  This should time out because no worker is free to
+            # handle the ``_auth`` request.
+            auth_minion = master_without_routing.salt_minion_daemon(
+                random_string("auth-victim-"),
+                defaults=_minion_defaults(),
+            )
+            cleanup.callback(auth_minion.terminate)
+            try:
+                auth_minion.start(start_timeout=AUTH_TIMEOUT, max_start_attempts=1)
+                auth_started = True
+            except FactoryNotStarted:
+                log.info("Auth minion failed to start as expected (workers starved).")
 
         # Assert auth *failed* — this assertion flips the xfail.  If routing
         # is somehow in play and auth succeeds, the test will be an
@@ -275,38 +278,40 @@ def test_auth_not_starved_with_routing(master_with_routing):
             for i in range(SATURATING_MINION_COUNT)
         ]
 
-        for minion in saturating_minions:
-            try:
-                minion.start()
-            except FactoryNotStarted:
-                pass
-
-        # Give saturation traffic time to hit the default pool workers.
-        time.sleep(2)
-
-        # A new minion's _auth request should land in the 'auth' pool and
-        # succeed immediately regardless of slow pillar activity.
-        auth_minion = master_with_routing.salt_minion_daemon(
-            random_string("auth-succeeds-"),
-            defaults=_minion_defaults(),
-        )
-
-        start = time.time()
-        try:
-            auth_minion.start(start_timeout=AUTH_TIMEOUT, max_start_attempts=1)
-            elapsed = time.time() - start
-            log.info("Auth minion started in %.1fs", elapsed)
-        except FactoryNotStarted as exc:
-            elapsed = time.time() - start
-            pytest.fail(
-                f"Auth minion failed to start within {AUTH_TIMEOUT}s ({elapsed:.1f}s "
-                f"elapsed) even though pool routing should have protected the auth "
-                f"pool from slow pillar work.\n{exc}"
-            )
-        finally:
-            auth_minion.terminate()
+        # See test_auth_starved_without_routing: terminate every daemon even
+        # if the test is interrupted while they are still starting.
+        with ExitStack() as cleanup:
             for minion in saturating_minions:
-                minion.terminate()
+                cleanup.callback(minion.terminate)
+            for minion in saturating_minions:
+                try:
+                    minion.start()
+                except FactoryNotStarted:
+                    pass
+
+            # Give saturation traffic time to hit the default pool workers.
+            time.sleep(2)
+
+            # A new minion's _auth request should land in the 'auth' pool and
+            # succeed immediately regardless of slow pillar activity.
+            auth_minion = master_with_routing.salt_minion_daemon(
+                random_string("auth-succeeds-"),
+                defaults=_minion_defaults(),
+            )
+
+            start = time.time()
+            cleanup.callback(auth_minion.terminate)
+            try:
+                auth_minion.start(start_timeout=AUTH_TIMEOUT, max_start_attempts=1)
+                elapsed = time.time() - start
+                log.info("Auth minion started in %.1fs", elapsed)
+            except FactoryNotStarted as exc:
+                elapsed = time.time() - start
+                pytest.fail(
+                    f"Auth minion failed to start within {AUTH_TIMEOUT}s "
+                    f"({elapsed:.1f}s elapsed) even though pool routing should "
+                    f"have protected the auth pool from slow pillar work.\n{exc}"
+                )
 
         assert elapsed < AUTH_TIMEOUT, (
             f"Auth took {elapsed:.1f}s — longer than the {AUTH_TIMEOUT}s timeout. "
