@@ -2069,9 +2069,14 @@ class Pygit2(GitProvider):
                     commit_obj = None
                 if commit_obj is not None:
                     try:
-                        commit_peeled = self.peel(commit_obj)
+                        # revparse_single() returns an Object, not a
+                        # Reference: Object.peel() requires the target
+                        # type. Peeling to Commit also resolves an
+                        # annotated tag SHA; a tree/blob SHA raises
+                        # InvalidSpecError (a ValueError subclass).
+                        commit_peeled = commit_obj.peel(pygit2.Commit)
                         commit_sha = str(commit_peeled.id)
-                    except AttributeError:
+                    except (AttributeError, ValueError):
                         commit_sha = None
                     if commit_sha is not None:
                         if head_sha != commit_sha:
