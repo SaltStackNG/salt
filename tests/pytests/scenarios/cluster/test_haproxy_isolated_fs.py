@@ -39,6 +39,7 @@ import threading
 import time
 
 import pytest
+from pytestshellutils.utils import ports
 
 import salt.cache
 import salt.utils.files
@@ -290,12 +291,16 @@ def isolated_fs_two_master_cluster(
     m1 = salt_factories.salt_master_daemon(
         "127.0.0.1",
         defaults={"open_mode": True, "transport": transport},
-        overrides=_overrides("127.0.0.1", ["127.0.0.2"]),
+        overrides={
+            **_overrides("127.0.0.1", ["127.0.0.2"]),
+            # Avoid the fixed default pool port (4520) under xdist.
+            "cluster_pool_port": ports.get_unused_localhost_port(),
+        },
         extra_cli_arguments_after_first_start_failure=["--log-level=info"],
     )
     with m1.started(start_timeout=180):
         m2_overrides = _overrides("127.0.0.2", ["127.0.0.1"])
-        for key in ("ret_port", "publish_port"):
+        for key in ("ret_port", "publish_port", "cluster_pool_port"):
             m2_overrides[key] = m1.config[key]
         m2 = salt_factories.salt_master_daemon(
             "127.0.0.2",
