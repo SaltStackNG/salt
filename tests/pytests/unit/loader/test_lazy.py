@@ -337,3 +337,38 @@ def test_virtualname_sibling_failure_does_not_poison_real_module(tmp_path):
     # The real postgres.py must still load and provide postgres.user_create.
     fun = loader["postgres.user_create"]
     assert fun() == "real-postgres"
+
+
+def test_load_module_with_plain_dunder_under_foreign_loader(tmp_path):
+    """
+    A module may define a dunder as a plain value at module scope (e.g.
+    ``salt/grains/core.py`` sets ``__salt__ = {...}``).  Packing over it
+    must not evaluate the new NamedLoaderContext: when another loader that
+    does not pack that dunder is the current one, evaluating it raises
+    ``LoaderError``.
+    """
+    mod_contents = """
+    __utils__ = {"plain": True}
+
+    def __virtual__():
+        return True
+
+    def get_utils():
+        return __utils__
+    """
+    inner_dir = tmp_path / "inner"
+    outer_dir = tmp_path / "outer"
+    inner_dir.mkdir()
+    outer_dir.mkdir()
+    opts = {"optimization_order": [0, 1, 2]}
+    with pytest.helpers.temp_file(
+        "plain_dunder.py", directory=inner_dir, contents=mod_contents
+    ):
+        inner = salt.loader.lazy.LazyLoader(
+            [str(inner_dir)], opts, pack={"__utils__": {"packed": True}}
+        )
+        outer = salt.loader.lazy.LazyLoader([str(outer_dir)], opts)
+        # Load the inner module while the outer loader (no __utils__) is
+        # the current one, like a renderer loading state modules.
+        outer.run(inner._load_all)
+        assert inner["plain_dunder.get_utils"]() == {"packed": True}
