@@ -17,12 +17,13 @@ def setup_salt_call_for_sudo(salt_factories):
     """
     Create a salt-call script that sudo can find.
 
-    Salt-factories creates scripts in /tmp/stsuite/scripts/ but doesn't create
+    Salt-factories creates scripts in its scripts_dir but doesn't create
     a cli_salt_call.py. We need to create both that and a wrapper in a location
     that sudo can find (typically /usr/local/bin).
     """
-    # Find the scripts directory that salt-factories uses
-    scripts_dir = pathlib.Path("/tmp/stsuite/scripts")
+    # Find the scripts directory that salt-factories uses (per xdist worker,
+    # see salt_factories_default_root_dir in tests/conftest.py).
+    scripts_dir = pathlib.Path(salt_factories.scripts_dir)
     if not scripts_dir.exists():
         pytest.skip("Salt-factories scripts directory not found")
 

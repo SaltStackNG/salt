@@ -43,7 +43,12 @@ except ImportError:
             _tmp_disambig = str(os.geteuid())
         except AttributeError:
             _tmp_disambig = "0"
-    TMP = os.path.join(SYS_TMP_DIR, f"salt-tests-tmpdir-{_tmp_disambig}")
+    # Also mirror the per-xdist-worker suffix from tests/support/paths.py.
+    _xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
+    _worker_suffix = f"-{_xdist_worker}" if _xdist_worker else ""
+    TMP = os.path.join(
+        SYS_TMP_DIR, f"salt-tests-tmpdir-{_tmp_disambig}{_worker_suffix}"
+    )
 
     class RUNTIME_VARS:
         TMP = TMP
