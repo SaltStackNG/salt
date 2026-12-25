@@ -1560,13 +1560,19 @@ class TestDebianIpVirtual:
 
     def test_virtual_loads_on_debian(self):
         """Module loads on Debian as before."""
-        with patch.dict(debian_ip.__grains__, {"os_family": "Debian"}):
+        # Pretend netplan is absent so the host's renderer does not leak in.
+        with patch.dict(debian_ip.__grains__, {"os_family": "Debian"}), patch(
+            "salt.utils.path.which", return_value=None
+        ):
             result = debian_ip.__virtual__()
             assert result == debian_ip.__virtualname__
 
     def test_virtual_loads_on_alpine(self):
         """Module loads on Alpine (BusyBox ifupdown is Debian-compatible)."""
-        with patch.dict(debian_ip.__grains__, {"os_family": "Alpine"}):
+        # Pretend netplan is absent so the host's renderer does not leak in.
+        with patch.dict(debian_ip.__grains__, {"os_family": "Alpine"}), patch(
+            "salt.utils.path.which", return_value=None
+        ):
             result = debian_ip.__virtual__()
             assert result == debian_ip.__virtualname__
 

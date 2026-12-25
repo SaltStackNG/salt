@@ -208,9 +208,16 @@ def test_find_libcrypto_darwin_catalina():
     def test_glob(pattern):
         return [lib for lib in available if fnmatch.fnmatch(lib, pattern)]
 
+    # Point sys.executable away from /usr so the "relative to the python
+    # binary" lookup cannot hit /usr/lib/libcrypto.dylib on hosts whose
+    # interpreter lives in /usr/bin.
     with patch.object(salt.utils.platform, "is_darwin", lambda: True), patch.object(
         platform, "mac_ver", lambda: ("10.15.2", (), "")
-    ), patch.object(sys, "platform", "macosx"), patch.object(glob, "glob", test_glob):
+    ), patch.object(sys, "platform", "macosx"), patch.object(
+        glob, "glob", test_glob
+    ), patch(
+        "sys.executable", "/opt/fake/python/bin/python"
+    ):
         lib_path = _find_libcrypto()
     assert "/usr/lib/libcrypto.44.dylib" == lib_path
 
