@@ -161,7 +161,7 @@ log = logging.getLogger(__name__)
 
 def _has_cluster_path_column(cur):
     """
-    Probe ``information_schema`` once per cursor for the optional
+    Probe ``pg_catalog.pg_attribute`` once per cursor for the optional
     ``cluster_path`` column on ``salt_returns`` (RFC item 9).
 
     Returns ``True`` on hit, ``False`` otherwise.  The returner
@@ -171,9 +171,9 @@ def _has_cluster_path_column(cur):
     """
     try:
         cur.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_name = 'salt_returns' "
-            "AND column_name = 'cluster_path' LIMIT 1"
+            "SELECT 1 FROM pg_catalog.pg_attribute "
+            "WHERE attrelid = 'salt_returns'::regclass "
+            "AND attname = 'cluster_path' AND NOT attisdropped"
         )
         return cur.fetchone() is not None
     except psycopg2.DatabaseError:
@@ -286,6 +286,10 @@ def returner(ret):
                     ),
                 )
             else:
+                # Without the column there is nowhere to persist
+                # cluster_path; keep it out of full_ret too so get_jid
+                # does not surface it from the blob on this schema.
+                cleaned_return.pop("cluster_path", None)
                 sql = """INSERT INTO salt_returns
                         (fun, jid, return, id, success, full_ret)
                         VALUES (%s, %s, %s, %s, %s, %s)"""

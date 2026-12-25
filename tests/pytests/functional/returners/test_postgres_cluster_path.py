@@ -2,7 +2,7 @@
 Functional tests for ``postgres`` returner cluster_path support
 (RFC item 9).
 
-The postgres returner probes ``information_schema`` for an optional
+The postgres returner probes ``pg_catalog.pg_attribute`` for an optional
 ``cluster_path`` column on ``salt_returns``.  When the column is
 present AND the inbound load carries a ``cluster_path`` key, the
 annotation is persisted; otherwise the pre-topology 6-column INSERT
@@ -19,6 +19,7 @@ import time
 import pytest
 
 import salt.returners.postgres as postgres
+from salt.returners import pgjsonb, postgres_local_cache
 
 docker = pytest.importorskip("docker")
 psycopg2 = pytest.importorskip("psycopg2")
@@ -181,6 +182,18 @@ def schema_migrated(schema_pre):
         with schema_pre.cursor() as cur:
             cur.execute(_MIGRATION)
     return schema_pre
+
+
+@pytest.mark.parametrize("returner", [postgres, pgjsonb, postgres_local_cache])
+def test_cluster_path_follows_search_path(schema_pre, returner):
+    with schema_pre.cursor() as cur:
+        cur.execute("CREATE TEMP TABLE salt_returns (cluster_path text)")
+        try:
+            assert returner._has_cluster_path_column(cur)
+            cur.execute("SET LOCAL search_path = public, pg_temp")
+            assert not returner._has_cluster_path_column(cur)
+        finally:
+            schema_pre.rollback()
 
 
 def _ret(jid, mid, cluster_path=None):

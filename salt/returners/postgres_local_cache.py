@@ -139,26 +139,20 @@ __virtualname__ = "postgres_local_cache"
 
 def _has_cluster_path_column(cur):
     """
-    RFC item 9: probe ``information_schema`` for the optional
-    ``cluster_path`` column on ``salt_returns``.  Cached per-connection
-    so the hot write path pays the probe cost at most once per
-    connection reuse.
+    RFC item 9: probe ``pg_catalog.pg_attribute`` for the optional
+    ``cluster_path`` column on ``salt_returns``.  The result is not
+    cached: every call opens a fresh connection (see ``_get_conn``), and
+    psycopg2 connections do not accept arbitrary attributes anyway.
     """
-    conn = cur.connection
-    cached = getattr(conn, "_salt_cluster_path_column_present", None)
-    if cached is not None:
-        return cached
     try:
         cur.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_name = 'salt_returns' "
-            "AND column_name = 'cluster_path' LIMIT 1"
+            "SELECT 1 FROM pg_catalog.pg_attribute "
+            "WHERE attrelid = 'salt_returns'::regclass "
+            "AND attname = 'cluster_path' AND NOT attisdropped"
         )
-        present = cur.fetchone() is not None
+        return cur.fetchone() is not None
     except psycopg2.DatabaseError:
-        present = False
-    conn._salt_cluster_path_column_present = present  # pylint: disable=protected-access
-    return present
+        return False
 
 
 def __virtual__():

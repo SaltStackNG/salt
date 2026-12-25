@@ -534,3 +534,43 @@ def test_get_fun_orders_by_alter_time_desc_not_max_jid():
     assert "order by" in sql
     assert "desc" in sql
     assert "max(jid)" not in sql
+
+
+class _SlottedConnection:
+    """Mimics ``psycopg2.extensions.connection``: a C type with no
+    ``__dict__``, so arbitrary attributes cannot be set on it."""
+
+    __slots__ = ()
+
+
+@pytest.mark.skipif(not pgjsonb.HAS_PG, reason="psycopg2 not installed")
+@pytest.mark.parametrize("row", [(1,), None])
+def test_has_cluster_path_column_connection_without_dict(row):
+    """The probe must not try to cache on the connection object: real
+    psycopg2 connections reject arbitrary attributes."""
+    cur = MagicMock()
+    cur.connection = _SlottedConnection()
+    cur.fetchone.return_value = row
+    assert pgjsonb._has_cluster_path_column(cur) is (row is not None)
+
+
+@pytest.mark.skipif(not pgjsonb.HAS_PG, reason="psycopg2 not installed")
+def test_returner_strips_cluster_path_without_column():
+    """On a pre-migration schema (no ``cluster_path`` column) the
+    cluster_path must not leak into ``full_ret``."""
+    ret = {
+        "success": True,
+        "return": True,
+        "retcode": 0,
+        "jid": "20261225000000000001",
+        "fun": "test.ping",
+        "id": "minion-1",
+        "cluster_path": ["east"],
+    }
+    with patch.object(pgjsonb, "_get_serv"), patch.object(
+        pgjsonb, "_has_cluster_path_column", return_value=False
+    ), patch.object(psycopg2.extras, "Json") as json_mock:
+        pgjsonb.returner(ret)
+    full_ret = json_mock.call_args_list[1].args[0]
+    assert full_ret["id"] == "minion-1"
+    assert "cluster_path" not in full_ret
