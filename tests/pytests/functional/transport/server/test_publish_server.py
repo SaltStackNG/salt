@@ -33,9 +33,20 @@ async def test_publsh_server(
             msg = b"meh"
         else:
             msg = {b"foo": b"bar"}
-        await pub_server.publish(msg)
-        await asyncio.wait_for(event.wait(), 1)
-        assert [msg] == messages
+        # PUB/SUB drops what is published before the subscription reaches
+        # the publisher, which on a loaded host can take longer than the
+        # sleep above. Publish until the message gets through.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 30
+        while not event.is_set():
+            assert loop.time() < deadline, "Published message never received"
+            await pub_server.publish(msg)
+            try:
+                await asyncio.wait_for(event.wait(), 1)
+            except asyncio.TimeoutError:
+                pass
+        assert messages
+        assert all(received == msg for received in messages)
     finally:
         pub_server.close()
         pub_client.close()
