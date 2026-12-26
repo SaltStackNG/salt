@@ -17,13 +17,20 @@ Scenarios covered
 """
 
 import asyncio
+import logging
 import tempfile
 
 from salt.cluster.consensus.raft.log import LogEntryType
 from salt.cluster.consensus.raft.node import NodeState
 from salt.cluster.consensus.raft.scheduler import ManualTimeoutScheduler
 from salt.cluster.consensus.service import RaftService
-from tests.pytests.functional.cluster.consensus.conftest import FakePusher
+from tests.pytests.functional.cluster.consensus.conftest import (
+    ELECTION_TIMEOUT,
+    FakePusher,
+    VirtualClock,
+)
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # ServiceCluster — RaftService-based in-process cluster
@@ -65,6 +72,8 @@ class ServiceCluster:
         self.pushers: dict[str, dict[str, FakePusher]] = {}
         self.services: dict[str, RaftService] = {}
         self.schedulers: dict[str, ManualTimeoutScheduler] = {}
+        # One clock for all nodes, see VirtualClock.
+        self.clock = VirtualClock()
 
         # Pre-allocate all pushers so every pair of nodes can communicate
         # from the start, including nodes not yet "joined".
@@ -95,7 +104,7 @@ class ServiceCluster:
         }
         svc = RaftService(opts, loop, peer_pushers)
 
-        scheduler = ManualTimeoutScheduler()
+        scheduler = self.clock.scheduler()
         svc._scheduler = scheduler
         svc._node.register_schedule_timeout(scheduler.schedule)
         self.schedulers[nid] = scheduler
@@ -144,7 +153,7 @@ class ServiceCluster:
         peer_pushers = {pid: self.pushers[learner_id][pid] for pid in existing}
         svc = RaftService(opts, loop, peer_pushers, voting=False)
 
-        scheduler = ManualTimeoutScheduler()
+        scheduler = self.clock.scheduler()
         svc._scheduler = scheduler
         svc._node.register_schedule_timeout(scheduler.schedule)
         self.schedulers[learner_id] = scheduler
@@ -210,21 +219,29 @@ class ServiceCluster:
                             )
                             delivered = True
                         except Exception:  # pylint: disable=broad-except
-                            pass
+                            log.warning(
+                                "Delivering a raft message %s -> %s failed",
+                                src_id,
+                                dst_id,
+                                exc_info=True,
+                            )
             if not delivered:
                 break
 
     def tick(self, node_ids=None):
-        """Advance schedulers and fire timeouts."""
+        """
+        Advance the shared clock to the earliest pending deadline of the
+        given nodes (all by default) and fire the callbacks that are due.
+        """
         ids = node_ids if node_ids is not None else list(self.services.keys())
-        for nid in ids:
-            self.schedulers[nid].advance_clock_to_next_timeout()
-            self.schedulers[nid].process_timeouts()
+        return self.clock.tick(self.schedulers[nid] for nid in ids)
 
-    async def elect(self, max_rounds=80):
+    async def elect(self, timeout=ELECTION_TIMEOUT):
         """Drive the cluster until exactly one leader emerges."""
-        for _ in range(max_rounds):
-            self.tick()
+        deadline = self.clock.time + timeout
+        while self.clock.time < deadline:
+            if not self.tick():
+                break
             await self.deliver(rounds=4)
             leaders = [
                 nid
@@ -234,7 +251,7 @@ class ServiceCluster:
             if len(leaders) == 1:
                 return leaders[0]
         raise AssertionError(
-            "No leader elected after max rounds. States: "
+            f"No leader elected after {timeout}s of virtual time. States: "
             + str({nid: str(svc._node.state) for nid, svc in self.services.items()})
         )
 

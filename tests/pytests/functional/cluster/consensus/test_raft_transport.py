@@ -21,6 +21,7 @@ from tests.pytests.functional.cluster.consensus.conftest import (
     FakePusher,
     _build_cluster,
     _deliver_all,
+    _elect,
 )
 
 # ---------------------------------------------------------------------------
@@ -38,29 +39,6 @@ def _leaders(members):
 
 def _followers(members):
     return [cn for cn in members.values() if cn.node.state == cn.node.state.FOLLOWER]
-
-
-async def _elect(members, max_rounds=60):
-    """
-    Tick clocks and deliver messages until exactly one leader emerges.
-
-    We tick *one node at a time* and flush messages after each tick.  This
-    mirrors the randomised timeouts Raft relies on: whichever node's
-    scheduler fires first wins the pre-vote/candidacy race before its peers
-    are ticked, breaking the symmetry that would otherwise cause split votes.
-    """
-    member_list = list(members.values())
-    for _ in range(max_rounds):
-        for cn in member_list:
-            cn.scheduler.advance_clock_to_next_timeout()
-            cn.scheduler.process_timeouts()
-            await _deliver_all(members, rounds=4)
-            if len(_leaders(members)) == 1:
-                return
-    raise AssertionError(
-        f"No leader after {max_rounds} rounds. States: "
-        + str({nid: str(cn.node.state) for nid, cn in members.items()})
-    )
 
 
 # ---------------------------------------------------------------------------
