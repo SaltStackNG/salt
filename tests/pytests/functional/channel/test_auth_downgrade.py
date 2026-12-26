@@ -163,95 +163,19 @@ def functional_minion_opts(auth_pki_dir, functional_master_opts, channel_minion_
     }
 
 
-@pytest.mark.parametrize(
-    "minimum_auth_version,attack_version,should_pass",
-    [
-        pytest.param(
-            0,
-            0,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=0 allows all versions",
-                strict=True,
-            ),
-        ),
-        pytest.param(
-            0,
-            1,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=0 allows all versions",
-                strict=True,
-            ),
-        ),
-        pytest.param(
-            0,
-            2,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=0 allows all versions",
-                strict=True,
-            ),
-        ),
-        pytest.param(1, 0, True, id="v1-rejects-v0"),
-        pytest.param(
-            1,
-            1,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=1 allows v1", strict=True
-            ),
-        ),
-        pytest.param(
-            1,
-            2,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=1 allows v2", strict=True
-            ),
-        ),
-        pytest.param(2, 0, True, id="v2-rejects-v0"),
-        pytest.param(2, 1, True, id="v2-rejects-v1"),
-        pytest.param(
-            2,
-            2,
-            False,
-            marks=pytest.mark.xfail(
-                reason="Vulnerable: minimum_auth_version=2 allows v2", strict=True
-            ),
-        ),
-        pytest.param(3, 0, True, id="v3-rejects-v0"),
-        pytest.param(3, 1, True, id="v3-rejects-v1"),
-        pytest.param(3, 2, True, id="v3-rejects-v2-SECURE"),
-    ],
-)
+@pytest.mark.parametrize("minimum_auth_version", range(4))
+@pytest.mark.parametrize("attack_version", range(3))
 async def test_replay_attack_via_version_downgrade(
     auth_pki_dir,
     functional_minion_opts,
     channel_minion_id,
     minimum_auth_version,
     attack_version,
-    should_pass,
 ):
     """
-    REGRESSION TEST: CVE-2025-62349 - Authentication Protocol Version Downgrade Attack
-
-    This parameterized test verifies that version downgrade attacks are prevented
-    based on the minimum_auth_version configuration.
-
-    Attack Scenario:
-    A malicious or compromised minion attempts to authenticate using an older protocol
-    version to bypass security features introduced in newer versions (token validation,
-    TTL checks, ID matching, session keys). This allows the attacker to impersonate
-    other minions or maintain persistent unauthorized access.
-
-    Test Matrix:
-    - minimum_auth_version=0: VULNERABLE - accepts all versions (xfail)
-    - minimum_auth_version=1: Partially secure - rejects v0 only
-    - minimum_auth_version=2: Partially secure - rejects v0, v1
-    - minimum_auth_version=3: SECURE - rejects v0, v1, v2 (default and recommended)
-
-    This test uses xfail for vulnerable configurations to document the security risk.
+    CVE-2025-62349: reject every version below the configured minimum.
+    The secure minimum of 3 rejects all three legacy versions. Lower
+    settings permit legacy clients and retain the associated replay risk.
     """
     # Create master opts with the specified minimum_auth_version
     master_opts = _create_functional_master_opts(
@@ -307,22 +231,18 @@ async def test_replay_attack_via_version_downgrade(
         # Call handle_message which will enforce minimum_auth_version
         ret = await server_channel.handle_message(payload)
 
-        # Check if attack was blocked
-        if should_pass:
-            # Attack should be blocked (old version rejected)
-            # With proper minimum_auth_version, handle_message returns "bad load"
-            assert ret == "bad load", (
-                f"Expected 'bad load' for rejected version {attack_version} "
-                f"with minimum {minimum_auth_version}"
-            )
+        if attack_version < minimum_auth_version:
+            assert ret == "bad load"
         else:
-            # Vulnerable: attack succeeds (old version accepted)
-            # Assert that auth SHOULD be rejected (but it won't be - causing xfail)
-            # This assertion will FAIL for vulnerable configs, documenting the security issue
-            assert ret == "bad load", (
-                f"SECURITY ISSUE: Version {attack_version} was accepted "
-                f"with minimum_auth_version={minimum_auth_version}"
-            )
+            # Check the actual authentication reply, including the signed
+            # envelope used by protocol version 2.
+            if attack_version >= 2:
+                assert ret["enc"] == "clear"
+                assert ret["sig"]
+                ret = salt.payload.loads(ret["load"])
+            assert ret["enc"] == "pub"
+            assert ret["publish_port"] == master_opts["publish_port"]
+            assert ret["aes"]
 
     finally:
         server_channel.close()
