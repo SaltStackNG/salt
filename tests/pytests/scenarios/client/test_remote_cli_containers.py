@@ -25,7 +25,7 @@ from tests.conftest import FIPS_TESTRUN
 @pytest.fixture
 def master_container(salt_factories):
     """Create a Salt master container."""
-    from pytestshellutils.utils import ports
+    from tests.support.pytest.ports import get_unused_localhost_port_block
 
     # ``client_event_port`` must be unique per master so parallel
     # (or reruns-in-the-same-session) tests don't race to bind the
@@ -34,8 +34,9 @@ def master_container(salt_factories):
     # scenario test's master may still own that port.  Allocate a
     # free port instead -- the client config written by
     # :func:`remote_client_setup` picks the same value out of
-    # ``master_container.config``.
-    client_event_port = ports.get_unused_localhost_port()
+    # ``master_container.config``.  The publisher also binds
+    # ``client_event_port + 1`` for authentication, so reserve both.
+    client_event_port = get_unused_localhost_port_block(2)
     config_overrides = {
         "open_mode": False,
         "auto_accept": False,
