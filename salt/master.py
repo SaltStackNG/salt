@@ -2193,7 +2193,12 @@ class MWorker(salt.utils.process.SignalHandlingProcess):
             req_channel.post_fork(
                 self._handle_payload,
                 io_loop=self.io_loop,
-                pool_name=self.pool_name,
+                # The single queue listens on workers.ipc, without a pool suffix.
+                pool_name=(
+                    self.pool_name
+                    if self.opts.get("worker_pools_enabled", True)
+                    else None
+                ),
                 pool_index=self.pool_index,
             )
 
