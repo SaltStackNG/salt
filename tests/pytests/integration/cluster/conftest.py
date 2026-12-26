@@ -458,6 +458,9 @@ def _isolated_master_overrides(
 ):
     overrides = {
         "interface": addr,
+        # Parallel clusters reuse the same loopback addresses. These tests
+        # don't use the remote CLI publisher on ports 4507 and 4508.
+        "client_event_port": 0,
         "cluster_id": "master_cluster",
         "cluster_peers": list(peers),
         "cluster_pki_dir": str(pki_paths[addr]),
