@@ -5,7 +5,9 @@ Tests for the collision-free test port allocator in tests.support.pytest.ports.
 import json
 import multiprocessing
 import socket
+import time
 
+import psutil
 import pytest
 
 from tests.support.pytest import ports
@@ -125,3 +127,53 @@ def test_install_replaces_library_helpers():
         pytestskipmarkers.utils.ports.get_unused_localhost_port
         is ports.get_unused_localhost_port
     )
+
+
+def test_port_block_is_consecutive_and_reserved(registry_dir, small_range):
+    low, high = small_range
+    start = ports.get_unused_localhost_port_block(3)
+    block = set(range(start, start + 3))
+    assert low <= start and start + 2 <= high
+    # No later allocation lands inside the block.
+    allocated = [ports.get_unused_localhost_port() for _ in range(7)]
+    assert block.isdisjoint(allocated)
+    with pytest.raises(RuntimeError, match="No free localhost port"):
+        ports.get_unused_localhost_port()
+
+
+def _write_registry(registry_dir, cursor, reserved_ports):
+    """Reserve *reserved_ports* for this (live) process, starting at *cursor*."""
+    me = psutil.Process()
+    entry = [me.pid, me.create_time(), time.time()]
+    registry_dir.mkdir(parents=True, exist_ok=True)
+    (registry_dir / "reservations.json").write_text(
+        json.dumps(
+            {
+                "cursor": cursor,
+                "reserved": {str(port): entry for port in reserved_ports},
+            }
+        )
+    )
+
+
+def test_port_block_skips_bound_and_reserved_ports(registry_dir, small_range):
+    low, _ = small_range
+    _write_registry(registry_dir, low, [low + 1])
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", low + 3))
+        # low+1 is reserved and low+3 is bound: the first free pair is low+4.
+        assert ports.get_unused_localhost_port_block(2) == low + 4
+
+
+def test_port_block_does_not_wrap_around_the_range(registry_dir, small_range):
+    low, high = small_range
+    # Only ``high`` and ``low`` are left: free, but not consecutive.
+    _write_registry(registry_dir, high, range(low + 1, high))
+    with pytest.raises(RuntimeError, match="No free localhost port"):
+        ports.get_unused_localhost_port_block(2)
+    assert low <= ports.get_unused_localhost_port() <= high
+
+
+def test_port_block_rejects_invalid_count(registry_dir, small_range):
+    with pytest.raises(ValueError):
+        ports.get_unused_localhost_port_block(0)
