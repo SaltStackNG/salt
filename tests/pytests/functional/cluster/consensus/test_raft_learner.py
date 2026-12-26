@@ -23,7 +23,9 @@ from tests.pytests.functional.cluster.consensus.conftest import (
     FakePusher,
     _build_cluster,
     _deliver_all,
+    _elect,
     _flush_tasks,
+    _run_for,
 )
 
 
@@ -37,22 +39,6 @@ def _leaders(members):
 
 def _followers(members):
     return [cn for cn in members.values() if str(cn.node.state) == NodeState.FOLLOWER]
-
-
-async def _elect(members, max_rounds=80):
-    """Tick one node at a time until exactly one leader emerges."""
-    member_list = list(members.values())
-    for _ in range(max_rounds):
-        for cn in member_list:
-            cn.scheduler.advance_clock_to_next_timeout()
-            cn.scheduler.process_timeouts()
-            await _deliver_all(members, rounds=4)
-            if len(_leaders(members)) == 1:
-                return
-    raise AssertionError(
-        f"No leader after {max_rounds} rounds. States: "
-        + str({nid: str(cn.node.state) for nid, cn in members.items()})
-    )
 
 
 def _add_learner_to_cluster(members, learner_id):
@@ -70,7 +56,8 @@ def _add_learner_to_cluster(members, learner_id):
     """
     # The learner gets its own ClusterNode with pushers pointing at all members.
     learner_peer_ids = list(members.keys())
-    learner_cn = ClusterNode(learner_id, learner_peer_ids)
+    clock = next(iter(members.values())).clock
+    learner_cn = ClusterNode(learner_id, learner_peer_ids, clock=clock)
     # Learner starts as non-voting.
     learner_cn.node.voting = False
     # Learner knows existing members as voting peers.
@@ -212,11 +199,7 @@ class TestLearnerJoinAndPromotion:
             assert "learner" in voters, f"Learner must be in CONFIG voters: {cmd}"
 
             # Deliver again so the CONFIG entry commits and is applied.
-            for _ in range(20):
-                for cn in list(members.values()):
-                    cn.scheduler.advance_clock_to_next_timeout()
-                    cn.scheduler.process_timeouts()
-                await _deliver_all(members, rounds=8)
+            await _run_for(members, 2.0)
 
             # After the CONFIG entry commits the learner's own node should flip
             # to voting=True when it applies the entry.

@@ -16,8 +16,8 @@ from tests.pytests.functional.cluster.consensus.conftest import (
     FakePusher,
     _build_cluster,
     _deliver_all,
+    _elect,
 )
-from tests.pytests.functional.cluster.consensus.test_raft_learner import _elect
 
 # ---------------------------------------------------------------------------
 # Helpers
