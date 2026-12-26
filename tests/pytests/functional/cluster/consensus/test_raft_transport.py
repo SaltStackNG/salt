@@ -377,6 +377,9 @@ class TestFaultTolerance:
                 "entries": [],
                 "leader_client_address": None,
             }
+            # Drop replies still in flight from the election/heartbeats, so the
+            # reply inspected below is the one to the stale request.
+            follower_cn.pushers_out[leader_cn.node_id].sent.clear()
             await follower_cn.dispatcher.dispatch(
                 rpc.APPEND_ENTRIES, "ghost", "rid", stale_payload
             )
