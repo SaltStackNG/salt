@@ -152,6 +152,24 @@ def get_unused_localhost_port(use_cache=False):  # pylint: disable=unused-argume
     ``pytestskipmarkers.utils.ports`` ``get_unused_localhost_port``. Every
     port is unique across all test processes, so ``use_cache`` is implied.
     """
+    return _allocate(1)
+
+
+def get_unused_localhost_port_block(count):
+    """
+    Reserve *count* consecutive localhost TCP ports and return the first one.
+
+    For daemons that bind a port derived from a configured one, e.g. the
+    master's client event publisher binds ``client_event_port`` and
+    ``client_event_port + 1``. Reserving only the configured port would let
+    another test process be handed the derived one.
+    """
+    if count < 1:
+        raise ValueError(f"count must be at least 1, got {count}")
+    return _allocate(count)
+
+
+def _allocate(count):
     low, high = port_range()
     size = high - low + 1
     registry = _registry_dir()
@@ -187,34 +205,49 @@ def get_unused_localhost_port(use_cache=False):  # pylint: disable=unused-argume
             # allocations do not all probe the same ports.
             cursor = low + (os.getpid() % size)
 
+        def _usable(port, accept_expired):
+            entry = reserved.get(str(port))
+            if entry is not None:
+                if not accept_expired or now - entry[2] < ttl:
+                    return False
+            return _can_bind(port)
+
         def _pick(accept_expired):
             for offset in range(size):
-                port = low + (cursor - low + offset) % size
-                entry = reserved.get(str(port))
-                if entry is not None:
-                    if not accept_expired or now - entry[2] < ttl:
-                        continue
-                if _can_bind(port):
-                    return port
+                start = low + (cursor - low + offset) % size
+                # A block must not wrap around from high to low.
+                if start + count - 1 > high:
+                    continue
+                if all(
+                    _usable(port, accept_expired)
+                    for port in range(start, start + count)
+                ):
+                    return start
             return None
 
         # Prefer never-handed-out ports; only fall back to reservations whose
         # TTL expired (their daemons are usually long gone; the bind check
         # protects the ones still listening).
-        port = _pick(accept_expired=False)
-        if port is None:
-            port = _pick(accept_expired=True)
-        if port is None:
+        start = _pick(accept_expired=False)
+        if start is None:
+            start = _pick(accept_expired=True)
+        if start is None:
             raise RuntimeError(
-                f"No free localhost port left in the test port range {low}-{high}"
+                f"No free localhost port{'s' if count > 1 else ''} left in the "
+                f"test port range {low}-{high}"
+                + (f" for a block of {count}" if count > 1 else "")
             )
 
-        reserved[str(port)] = [me.pid, me.create_time(), now]
-        data["cursor"] = low + (port - low + 1) % size
+        for port in range(start, start + count):
+            reserved[str(port)] = [me.pid, me.create_time(), now]
+        data["cursor"] = low + (start + count - low) % size
         _save(registry_file, data)
 
-    log.debug("Allocated test port %s", port)
-    return port
+    if count == 1:
+        log.debug("Allocated test port %s", start)
+    else:
+        log.debug("Allocated test ports %s-%s", start, start + count - 1)
+    return start
 
 
 def install():

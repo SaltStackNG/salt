@@ -34,7 +34,7 @@ def master_cluster(salt_factories):
     This simulates a high-availability production environment with
     multiple masters for redundancy and load balancing.
     """
-    from pytestshellutils.utils import ports
+    from tests.support.pytest.ports import get_unused_localhost_port_block
 
     masters = []
 
@@ -48,8 +48,10 @@ def master_cluster(salt_factories):
             "order_masters": True,  # Enable master ordering for cluster
             "cluster_mode": True,  # Enable cluster mode
             # Each master needs its own ``client_event_port``;
-            # the default 4507 would collide across all three.
-            "client_event_port": ports.get_unused_localhost_port(),
+            # the default 4507 would collide across all three.  The
+            # publisher also binds ``client_event_port + 1`` for
+            # authentication, so reserve both.
+            "client_event_port": get_unused_localhost_port_block(2),
             # Match the rest of the test suite under FIPS: swap
             # SHA1-based signing/encryption for SHA224 so sign-in
             # doesn't fail with "Attempt to authenticate" on a
