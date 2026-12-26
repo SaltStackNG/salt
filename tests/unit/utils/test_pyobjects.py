@@ -124,6 +124,9 @@ class StateTests(TestCase):
         )
 
     def tearDown(self):
+        # Registry is process global; don't hand the states declared here to
+        # the next test running in this process.
+        Registry.empty()
         self.pydmesg_expected = self.pydmesg_salt_expected = self.pydmesg_kwargs = None
 
     def test_serialization(self):
@@ -227,6 +230,9 @@ class RendererMixin:
 
     def setUp(self, *args, **kwargs):
         super().setUp(*args, **kwargs)
+        # The renderer returns everything in the process global Registry, so
+        # start from an empty one whatever ran before in this process.
+        Registry.empty()
 
         self.root_dir = tempfile.mkdtemp("pyobjects_test_root", dir=RUNTIME_VARS.TMP)
         self.state_tree_dir = os.path.join(self.root_dir, "state_tree")
