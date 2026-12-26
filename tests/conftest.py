@@ -163,11 +163,17 @@ from tests.support.helpers import (
     get_virtualenv_binary_path,
 )
 from tests.support.pytest.helpers import *  # pylint: disable=unused-wildcard-import,wildcard-import
+from tests.support.pytest.ports import install as install_test_port_allocator
 from tests.support.runtests import RUNTIME_VARS
 from tests.support.sminion import check_required_sminion_attributes, create_sminion
 from tests.support.sshd_runtime import ensure_sshd_privilege_separation_directories
 
 os.environ["REPO_ROOT_DIR"] = str(CODE_DIR)
+
+# Hand out localhost ports that are unique across all concurrently running test
+# processes (xdist workers included). Installed at import time so that
+# conftest/test modules importing the helper by name get the replacement too.
+install_test_port_allocator()
 
 # Coverage
 if "COVERAGE_PROCESS_START" in os.environ:
