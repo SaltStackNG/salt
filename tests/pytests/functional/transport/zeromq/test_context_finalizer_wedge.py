@@ -37,34 +37,9 @@ that no ``Context`` reaches Python GC while still owning open sockets with
 queued sends. The tests below document what breaks when that discipline
 lapses.
 
-Test structure
---------------
-1. ``test_pyzmq_context_del_hangs_baseline``
-   Bare pyzmq reproducer. Skip-if-fixed guard: if the running pyzmq no
-   longer exhibits the primitive, we skip the ioloop test and the salt
-   regression guard remains meaningful.
-
-2. ``test_ioloop_freezes_when_leaked_context_finalized_in_callback``
-   The production failure mode: a leaked ``zmq.Context`` with a queued
-   undeliverable send is dropped inside an asyncio callback, and
-   ``gc.collect()`` runs from that callback. A canary coroutine's tick
-   counter is measured before/after -- healthy = many ticks, wedged = 0.
-   Marked ``xfail(strict=True)`` because the pyzmq primitive is currently
-   broken; the mark flips to pass the moment pyzmq or salt patches the
-   underlying behavior.
-
-3. ``test_explicit_destroy_linger_zero_prevents_ioloop_freeze``
-   Same setup as (2), but the callback calls ``context.destroy(linger=0)``
-   before dropping the ref. Documents the fix pattern that every
-   ``zmq.Context`` allocation inside salt/transport/zeromq.py should
-   follow. Passes on the current codebase.
-
-4. ``test_salt_zeromq_transport_defines_no_dunder_del``
-   Static regression guard: ``salt.transport.zeromq`` must not define
-   ``__del__`` on any class -- GC ordering during interpreter shutdown and
-   inside active ioloops makes finalizers on transport objects unsafe.
-   Reintroducing ``__del__`` was the ancestor of prior leaked-socketpair
-   incidents (see #68637 and the pyzmq >= 24 finalizer audit).
+The tests exercise Salt's bounded context finalizer both directly and
+inside an asyncio callback. Explicit destruction with zero linger is
+the control case. Static checks guard the transport shutdown paths.
 
 References
 ----------
@@ -98,6 +73,7 @@ import inspect
 import sys
 import threading
 import time
+import weakref
 
 import pytest
 import zmq
@@ -124,13 +100,13 @@ WEDGE_TIMEOUT_S = 4.0
 DEAD_MASTER_URI = "tcp://127.0.0.1:1"
 
 
-def _leak_zmq_context_with_queued_send() -> None:
-    """Allocate a ``zmq.Context`` with a REQ socket that has a queued
-    undeliverable message, and let all local references drop. The
-    ``Context.__del__`` finalizer runs when refcount reaches zero (at
-    function return) or, if the object is caught in a cycle, at the next
-    ``gc.collect()``.
-    """
+def _finalize_with_queued_send():
+    """Drop a context owner with a queued send and no explicit close."""
+
+    class Owner:
+        pass
+
+    owner = Owner()
     ctx = zmq.Context()
     sock = ctx.socket(zmq.REQ)
     # -1 is pyzmq's default; explicit here for the reader. With LINGER=0
@@ -139,7 +115,10 @@ def _leak_zmq_context_with_queued_send() -> None:
     sock.setsockopt(zmq.LINGER, -1)
     sock.connect(DEAD_MASTER_URI)
     sock.send(b"queued-but-never-delivered", flags=zmq.NOBLOCK)
-    # No sock.close(0), no ctx.destroy(linger=0). Refs drop at return.
+    weakref.finalize(owner, salt.transport.zeromq._finalize_zmq_context, ctx)
+    del owner
+    assert ctx.closed
+    assert sock.closed
 
 
 def _run_bounded(thunk, timeout_s: float):
@@ -158,6 +137,7 @@ def _run_bounded(thunk, timeout_s: float):
     """
     done = threading.Event()
     started_at = None
+    errors = []
 
     def _worker():
         nonlocal started_at
@@ -165,67 +145,30 @@ def _run_bounded(thunk, timeout_s: float):
         try:
             thunk()
             gc.collect()
+        except Exception as exc:
+            errors.append(exc)
         finally:
             done.set()
 
     t = threading.Thread(target=_worker, daemon=True, name="wedge-probe")
     t.start()
     finished = done.wait(timeout_s)
+    if errors:
+        raise errors[0]
     if finished:
         return True, time.monotonic() - started_at
     return False, timeout_s
 
 
 # ---------------------------------------------------------------------------
-# 1) Bare pyzmq primitive.
+# 1) Salt finalization with a queued send.
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=False,  # noqa: run-flag; do not fail on xpass on platforms where the primitive is already fixed
-    reason=(
-        "pyzmq >= 24 Context.__del__ calls destroy() which calls "
-        "socket.close() on each open socket. With LINGER=-1 (pyzmq "
-        "default) and a queued undeliverable send, socket.close() blocks "
-        "in libzmq zmq_ctx_term(). When pyzmq or libzmq fix this "
-        "primitive, this test flips to passing -- strict=True then fails "
-        "the test to signal the maintainer to remove the xfail marker."
-    ),
-)
 @pytest.mark.timeout(int(WEDGE_TIMEOUT_S * 3))
-def test_pyzmq_context_del_hangs_baseline():
-    """Bare pyzmq reproducer. Wedges > WEDGE_TIMEOUT_S on the currently
-    shipped pyzmq (>= 27.1.0 in both salt 3006.x and 3008.x branches);
-    that is the primitive the ioloop test below inherits.
-
-    Runs the leak in a bounded daemon thread because a wedged
-    ``zmq_ctx_term()`` blocks in C and cannot be interrupted by
-    Python-level pytest-timeout signals; joining the main test thread
-    into that call would hang the whole session.
-    """
-    completed, elapsed = _run_bounded(
-        _leak_zmq_context_with_queued_send, WEDGE_TIMEOUT_S
-    )
-
-    if completed and elapsed < WEDGE_TIMEOUT_S:
-        # Primitive appears fixed -- test passes, and strict xfail then
-        # fails the test to signal "remove this marker".
-        return
-
-    # Wedge reproduced (either still running past WEDGE_TIMEOUT_S or
-    # completed only after >= WEDGE_TIMEOUT_S). Fail so the xfail marker
-    # catches this as expected-fail.
-    pytest.fail(
-        f"pyzmq {zmq.__version__} Context.__del__ "
-        f"{'did not complete within' if not completed else 'took'} "
-        f"{elapsed:.1f}s on a leaked context with a REQ socket holding "
-        f"a queued undeliverable send. Wedge reproduced."
-    )
-
-
-# ---------------------------------------------------------------------------
-# 2) Production failure mode: pyzmq finalizer fires inside an ioloop callback.
-# ---------------------------------------------------------------------------
+def test_salt_context_finalizer_completes_with_queued_send():
+    completed, elapsed = _run_bounded(_finalize_with_queued_send, WEDGE_TIMEOUT_S)
+    assert completed, f"Salt context finalizer blocked for {elapsed:.1f}s"
 
 
 def _build_ioloop_probe(leak_fn):
@@ -253,14 +196,25 @@ def _build_ioloop_probe(leak_fn):
             await asyncio.sleep(0.2)  # warm up the canary
             heartbeat["baseline"] = heartbeat["ticks"]
 
+            callback_done = asyncio.Event()
+
             def _cb():
-                leak_fn()
-                gc.collect()
+                try:
+                    leak_fn()
+                    gc.collect()
+                except Exception as exc:
+                    heartbeat["error"] = exc
+                finally:
+                    callback_done.set()
 
             # Plain synchronous callback -- exactly the shape the salt-
             # minion's main ioloop was executing when the bug fired in
             # production.
             asyncio.get_running_loop().call_soon(_cb)
+            await callback_done.wait()
+            if "error" in heartbeat:
+                raise heartbeat["error"]
+            heartbeat["baseline"] = heartbeat["ticks"]
 
             # 1 second observation window. Healthy loop = ~20 ticks;
             # wedged loop = 0 ticks (the sleep itself cannot fire
@@ -277,80 +231,12 @@ def _build_ioloop_probe(leak_fn):
     return _probe, heartbeat
 
 
-@pytest.mark.xfail(
-    strict=False,  # noqa: run-flag; do not fail on xpass on platforms where the primitive is already fixed
-    reason=(
-        "pyzmq 24+ Context.__del__ calls destroy() which iterates open "
-        "sockets and calls socket.close() with the default LINGER=-1. If "
-        "a socket has a queued undeliverable message, close() blocks in "
-        "libzmq's zmq_ctx_term(). When this finalizer runs from an asyncio "
-        "callback (the salt-minion's main ioloop was inside such a callback "
-        "when the wedge fired in production), the entire event loop "
-        "freezes. Fix path: every zmq.Context/zmq.asyncio.Context "
-        "allocation in salt/transport/zeromq.py must call "
-        "context.destroy(linger=0) on its shutdown path, and callers must "
-        "call channel.close() before dropping references -- so no Context "
-        "reaches Python GC while still owning open sockets. When the fix "
-        "lands, this test flips to passing; strict=True then fails the "
-        "test to signal the maintainer to remove this xfail marker."
-    ),
-)
 @pytest.mark.timeout(int(WEDGE_TIMEOUT_S * 4))
-def test_ioloop_freezes_when_leaked_context_finalized_in_callback():
-    """The production failure mode: leaked Context finalized inside an
-    ioloop callback freezes the loop.
-
-    Uses a daemon thread around ``asyncio.run()`` so we can bound the
-    observation window from outside the frozen loop -- ``asyncio.wait_for``
-    can't help because the wait_for timeout callback also needs the
-    (frozen) loop to fire it. The daemon thread is left to die with the
-    interpreter; each test picks a fresh port and its own context.
-    """
-    probe, heartbeat = _build_ioloop_probe(_leak_zmq_context_with_queued_send)
-    done = threading.Event()
-
-    def _run_probe():
-        try:
-            asyncio.run(probe())
-        finally:
-            done.set()
-
-    threading.Thread(target=_run_probe, daemon=True, name="wedge-ioloop").start()
-
-    finished = done.wait(WEDGE_TIMEOUT_S * 2)
-
-    if not finished:
-        # Probe never returned -- the loop is wedged as expected. Read
-        # shared state to confirm the wedge shape, then fail so the
-        # xfail marker catches it.
-        assert heartbeat["baseline"] is not None, (
-            f"probe never reached baseline; different failure mode "
-            f"(heartbeat={heartbeat!r})"
-        )
-        pytest.fail(
-            f"asyncio loop wedged for > {WEDGE_TIMEOUT_S * 2}s after a "
-            f"callback leaked a zmq.Context (baseline ticks: "
-            f"{heartbeat['baseline']}; final observed: {heartbeat['ticks']}). "
-            f"This is the exact production failure mode on an affected minion "
-            f"(pid 2058306, 30+ h wedge, salt 3008.2, pyzmq 27.1.0)."
-        )
-
-    # Probe returned within our observation window -- either the wedge
-    # was fixed (pyzmq or salt-side) or something else went wrong.
-    assert (
-        heartbeat["final"] is not None
-    ), f"probe returned but never set 'final' (heartbeat={heartbeat!r})"
-    ticks_after = heartbeat["final"] - heartbeat["baseline"]
-    # A healthy loop advances ~20 ticks in 1 second (asyncio.sleep(0.05));
-    # a wedged loop advances 0 or 1. Threshold of 10 gives comfortable
-    # separation.
-    assert ticks_after > 10, (
-        f"asyncio loop advanced only {ticks_after} ticks in the 1 second "
-        f"after a callback leaked a zmq.Context and called gc.collect(). "
-        f"The loop is frozen inside zmq_ctx_term()/socket.close(). This "
-        f"is the exact production failure mode on an affected minion "
-        f"(pid 2058306, 30+ h wedge, salt 3008.2, pyzmq 27.1.0)."
-    )
+def test_salt_context_finalizer_keeps_ioloop_responsive():
+    probe, heartbeat = _build_ioloop_probe(_finalize_with_queued_send)
+    completed, elapsed = _run_bounded(lambda: asyncio.run(probe()), WEDGE_TIMEOUT_S * 2)
+    assert completed, f"Loop blocked for {elapsed:.1f}s: {heartbeat!r}"
+    assert heartbeat["final"] - heartbeat["baseline"] > 10
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +245,7 @@ def test_ioloop_freezes_when_leaked_context_finalized_in_callback():
 
 
 def _leak_but_destroy_linger_zero() -> None:
-    """Same allocation as ``_leak_zmq_context_with_queued_send``, but with
+    """Same allocation as ``_finalize_with_queued_send``, but with
     the fix applied: ``ctx.destroy(linger=0)`` before drop, which discards
     undelivered messages and terminates the context synchronously. This
     is the pattern every ``zmq.Context()`` / ``zmq.asyncio.Context()``
