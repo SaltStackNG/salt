@@ -4,6 +4,7 @@ import shutil
 
 import pytest
 
+import salt.version
 from tests.support.helpers import VirtualEnv
 from tests.support.runtests import RUNTIME_VARS
 
@@ -57,28 +58,64 @@ def pip_temp_dir(setup_tests_path):
     return temp_dir_path
 
 
+_SRC_COPY_IGNORE_ANYWHERE = shutil.ignore_patterns(
+    "__pycache__",
+    "*.pyc",
+    "*.pyo",
+    ".coverage.*",
+    ".nox",
+    ".venvs",
+    ".tools-venvs",
+    "artifacts",
+    ".git",
+    ".pytest_cache",
+    ".mypy_cache",
+)
+# Build outputs and local virtualenvs are only skipped at the top level of the
+# checkout, so source directories that happen to share these names are kept.
+_SRC_COPY_IGNORE_TOP_LEVEL = shutil.ignore_patterns(
+    "build",
+    "dist",
+    "*.egg-info",
+    "venv*",
+    ".venv*",
+)
+
+
 @pytest.fixture(scope="package")
 def src_dir(setup_tests_path):
-    if os.environ.get("CI_RUN", "0") == "0":
-        return RUNTIME_VARS.CODE_DIR
+    """
+    A private copy of the source tree.
 
+    The tests in this package run ``setup.py clean/sdist/bdist_*/install``
+    with the source tree as the working directory. Those commands write to
+    ``build/``, ``dist/``, ``salt.egg-info/`` and ``salt-<version>/`` inside
+    it, so running them against the real checkout races with any other test
+    process doing the same (e.g. other pytest-xdist workers) and leaves build
+    artifacts in the checkout. ``setup_tests_path`` is unique per test
+    process, so every process gets its own copy.
+    """
+    code_dir = pathlib.Path(RUNTIME_VARS.CODE_DIR)
     _src_dir = setup_tests_path / "src"
+
+    def _ignore(directory, names):
+        ignored = set(_SRC_COPY_IGNORE_ANYWHERE(directory, names))
+        if pathlib.Path(directory) == code_dir:
+            ignored.update(_SRC_COPY_IGNORE_TOP_LEVEL(directory, names))
+        return ignored
+
     shutil.copytree(
-        RUNTIME_VARS.CODE_DIR,
+        str(code_dir),
         str(_src_dir),
-        ignore=shutil.ignore_patterns(
-            "__pycache__",
-            "*.pyc",
-            "*.pyo",
-            ".coverage.*",
-            ".nox",
-            ".venvs",
-            ".tools-venvs",
-            "artifacts",
-            ".git",
-            ".pytest_cache",
-            ".mypy_cache",
-        ),
+        ignore=_ignore,
         ignore_dangling_symlinks=True,
     )
+
+    # Without .git the copy cannot derive the full version (e.g.
+    # "3009.0+0na.88ce22a" would become "3009.0"). Pin the version of the
+    # original checkout the same way release tarballs do, so the packages
+    # built from the copy carry exactly the same version.
+    version_file = _src_dir / "salt" / "_version.txt"
+    if not version_file.exists():
+        version_file.write_text(salt.version.__version__, encoding="utf-8")
     return str(_src_dir)
