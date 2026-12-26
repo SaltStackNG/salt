@@ -166,7 +166,9 @@ def test_orchestrate_with_mine(salt_run_cli, salt_minion, salt_master):
             assert state_data["changes"]["ret"][salt_minion.id] is True
 
 
-def test_orchestrate_state_and_function_failure(salt_run_cli, salt_master, salt_minion):
+def test_orchestrate_state_and_function_failure(
+    salt_run_cli, salt_cli, salt_master, salt_minion
+):
     """
     Ensure that returns from failed minions are in the changes dict where
     they belong, so they can be programmatically analyzed.
@@ -198,6 +200,20 @@ def test_orchestrate_state_and_function_failure(salt_run_cli, salt_master, salt_
         "orch/issue43204/fail_with_changes.sls", fail_sls
     ):
         ret = salt_run_cli.run("saltutil.sync_modules")
+        assert ret.returncode == 0
+
+        # Step02 runs ``runtests_helpers.*`` on the minion, but the runner
+        # above only syncs the master side. The minion is shared with the
+        # whole package and other tests sync/refresh its modules, so do not
+        # rely on the initial sync_all: sync the minion explicitly and wait for
+        # its loader to be refreshed before running the orchestration.
+        ret = salt_cli.run(
+            "saltutil.sync_modules", "refresh=False", minion_tgt=salt_minion.id
+        )
+        assert ret.returncode == 0
+        ret = salt_cli.run(
+            "saltutil.refresh_modules", "async=False", minion_tgt=salt_minion.id
+        )
         assert ret.returncode == 0
 
         ret = salt_run_cli.run("state.orchestrate", "orch.issue43204")

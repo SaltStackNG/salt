@@ -10,7 +10,7 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def refresh_pillar(salt_call_cli, salt_minion, salt_sub_minion):
+def refresh_pillar(salt_call_cli, salt_cli, salt_minion, salt_sub_minion):
     whitelist = {
         "modules": [],
     }
@@ -23,6 +23,14 @@ def refresh_pillar(salt_call_cli, salt_minion, salt_sub_minion):
         ret = salt_call_cli.run("saltutil.sync_all")
         assert ret.returncode == 0
         assert ret.data
+        # The minion is shared with the rest of the package and the restore
+        # above only *schedules* a module refresh on the running daemon. Wait
+        # for it, so the next test does not hit a loader that still lacks the
+        # custom modules removed by the empty whitelist at setup.
+        ret = salt_cli.run(
+            "saltutil.refresh_modules", "async=False", minion_tgt=salt_minion.id
+        )
+        assert ret.returncode == 0
 
 
 @pytest.mark.slow_test
