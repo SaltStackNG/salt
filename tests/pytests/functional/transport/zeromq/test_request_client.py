@@ -3,7 +3,6 @@ import logging
 
 import pytest
 import pytestshellutils.utils.ports
-import tornado.ioloop
 import zmq
 import zmq.eventloop.zmqstream
 
@@ -142,41 +141,19 @@ async def test_request_client_send_recv_socket_closed(
         assert f"Send and receive coroutine ending {socket}" in caplog.messages
 
 
-@pytest.mark.xfail
-def test_request_client_send_recv_loop_closed(minion_opts, port, caplog):
-    io_loop = tornado.ioloop.IOLoop()
-    minion_opts["master_uri"] = f"tcp://127.0.0.1:{port}"
-    ctx = zmq.Context()
-    serve_socket = ctx.socket(zmq.REP)
-    serve_socket.bind(minion_opts["master_uri"])
-    minion_opts["master_uri"] = f"tcp://127.0.0.1:{port}"
-    request_client = salt.transport.zeromq.RequestClient(minion_opts, io_loop)
-
-    def poll(*args, **kwargs):
-        """
-        Mock this error because it is incredibly hard to time this.
-        """
-        raise zmq.eventloop.future.CancelledError()
-
+async def test_request_client_send_recv_loop_closed(request_client, caplog):
+    """Cancelling the idle request loop must release the socket for close()."""
+    await request_client.connect()
     socket = request_client.socket
-    socket.poll = poll
-
+    task = request_client.send_recv_task
     with caplog.at_level(logging.TRACE):
-
-        async def testit():
-            await request_client.connect()
-            await asyncio.sleep(0.5)
-            io_loop.stop()
-
-        io_loop.add_callback(testit)
-        io_loop.start()
-
-        try:
-            assert "Loop closed while polling send socket." in caplog.messages
-            assert f"Send and receive coroutine ending {socket}" in caplog.messages
-        finally:
-            request_client.close()
-            serve_socket.close()
+        await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.wait_for(task, timeout=3)
+    assert f"Send and receive coroutine ending {socket}" in caplog.messages
+    await request_client.close_async()
+    assert socket.closed
+    assert request_client.socket is None
 
 
 @pytest.mark.parametrize(
