@@ -984,6 +984,9 @@ def salt_factories_default_root_dir(salt_factories_default_root_dir):
     xdist_worker = os.environ.get("PYTEST_XDIST_WORKER")
     if xdist_worker:
         root = root / xdist_worker
+    # salt-factories creates the root without ``parents=True``, which fails
+    # for the per-worker root on a clean temporary directory.
+    root.mkdir(parents=True, exist_ok=True)
     return root
 
 
