@@ -80,27 +80,25 @@ def test_check_and_enqueue_atomic_under_concurrent_release(opts):
 
     def _thread_a():
         start.wait()
-        with patch.object(
-            _crep, "_handle_delegate_cache_write", side_effect=_fake_handler
-        ):
-            # ``patch.object`` inside the thread: the module
-            # reference is visible because the server-side import
-            # re-imports lazily.
-            ch._handle_delegate_cache_write(thread_a_payload)
+        ch._handle_delegate_cache_write(thread_a_payload)
 
     def _thread_b():
         start.wait()
-        with patch.object(
-            _crep, "_handle_delegate_cache_write", side_effect=_fake_handler
-        ):
-            ch._release_cache_bank_barrier("sess-1", "grains")
+        ch._release_cache_bank_barrier("sess-1", "grains")
 
-    ta = threading.Thread(target=_thread_a)
-    tb = threading.Thread(target=_thread_b)
-    ta.start()
-    tb.start()
-    ta.join(timeout=5)
-    tb.join(timeout=5)
+    # Patch once for both threads.  ``patch.object`` is not thread-safe:
+    # two overlapping patches of the same module attribute (one per
+    # thread) restore each other's "original" on exit, so a call could
+    # reach the real handler and the payload would never be recorded.
+    # The server looks the handler up on the module at call time, so a
+    # single patch spanning both threads is seen by both.
+    with patch.object(_crep, "_handle_delegate_cache_write", side_effect=_fake_handler):
+        ta = threading.Thread(target=_thread_a)
+        tb = threading.Thread(target=_thread_b)
+        ta.start()
+        tb.start()
+        ta.join(timeout=5)
+        tb.join(timeout=5)
     assert not ta.is_alive()
     assert not tb.is_alive()
 
@@ -135,24 +133,21 @@ def test_drain_during_enqueue_does_not_mutate_during_iteration(opts):
         # Nudge a small delay via time.sleep(0) to give the drain a
         # fighting chance to be mid-iteration when we acquire.
         time.sleep(0)
-        with patch.object(
-            _crep, "_handle_delegate_cache_write", side_effect=_fake_handler
-        ):
-            ch._handle_delegate_cache_write(delta_payload)
+        ch._handle_delegate_cache_write(delta_payload)
 
     def _drain_thread():
         start.wait()
-        with patch.object(
-            _crep, "_handle_delegate_cache_write", side_effect=_fake_handler
-        ):
-            ch._drain_cache_bank_barrier("sess-1")
+        ch._drain_cache_bank_barrier("sess-1")
 
-    t1 = threading.Thread(target=_enqueue_thread)
-    t2 = threading.Thread(target=_drain_thread)
-    t1.start()
-    t2.start()
-    t1.join(timeout=5)
-    t2.join(timeout=5)
+    # Patch once for both threads, see
+    # test_check_and_enqueue_atomic_under_concurrent_release.
+    with patch.object(_crep, "_handle_delegate_cache_write", side_effect=_fake_handler):
+        t1 = threading.Thread(target=_enqueue_thread)
+        t2 = threading.Thread(target=_drain_thread)
+        t1.start()
+        t2.start()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
     assert not t1.is_alive()
     assert not t2.is_alive()
     # No crash (RuntimeError would have surfaced as thread death
