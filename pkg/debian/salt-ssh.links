@@ -1,1 +1,2 @@
 opt/saltstack/salt/salt-ssh /usr/bin/salt-ssh
+usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt-ssh
