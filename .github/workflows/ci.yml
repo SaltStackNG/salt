@@ -29,6 +29,11 @@ on:
         type: string
         required: false
         description: Free-text reason recorded in the run name (e.g. "periodic 3008.x batch").
+      macos:
+        type: boolean
+        required: false
+        default: false
+        description: Build and test macOS (skipped by default, also enabled by the test:macos label or the CI_MACOS variable).
 
 env:
   COLUMNS: 190
@@ -71,6 +76,7 @@ jobs:
       LINUX_ARM_RUNNER: ${{ vars.LINUX_ARM_RUNNER }}
       FULL_TESTRUN_SLUGS: ${{ vars.FULL_TESTRUN_SLUGS }}
       PR_TESTRUN_SLUGS: ${{ vars.PR_TESTRUN_SLUGS }}
+      CI_MACOS: ${{ vars.CI_MACOS }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
