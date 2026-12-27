@@ -129,6 +129,7 @@ def test_provides(
         f"config: config(salt) = {vr}",
         f"manual: salt = {rpm_ver}",
         f"manual: salt = {vr}",
+        f"manual: salt-ng = {rpm_ver}",
         f"manual: salt({provides_arch}) = {vr}",
     ]
     proc = subprocess.run(

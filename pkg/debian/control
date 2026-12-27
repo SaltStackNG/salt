@@ -1,30 +1,27 @@
 Source: salt
 Section: admin
 Priority: optional
-Maintainer: Debian Salt Team <pkg-salt-team@lists.alioth.debian.org>
-Uploaders: Joe Healy <joehealy@gmail.com>,
-           Franklin G Mendoza <franklin.g.mendoza@gmail.com>,
-           Andriy Senkovych <jolly_roger@itblog.org.ua>,
-           David Murphy <dmurphy@saltstack.com>
+Maintainer: SaltStack NG <saltng-maintainers@someblackmagic.com>
 Build-Depends: bash-completion,
                debhelper (>= 10)
 Standards-Version: 4.1.3
-Homepage: http://saltproject.io/
-Vcs-Browser: https://github.com/saltstack/salt.git
-Vcs-Git: git://github.com/saltstack/salt.git
+Homepage: https://github.com/SaltStackNG/salt
+Vcs-Browser: https://github.com/SaltStackNG/salt
+Vcs-Git: https://github.com/SaltStackNG/salt.git
 
 
 Package: salt-dbg
 Architecture: amd64 arm64
 Section: debug
 Priority: extra
-Homepage: http://saltproject.io/
+Homepage: https://github.com/SaltStackNG/salt
 Description: Salt debug symbols
 
 
 Package: salt-common
 Architecture: amd64 arm64
 Depends: ${misc:Depends}
+Provides: salt-ng (= ${binary:Version})
 Breaks: salt-minion (<= 3006.4)
 Suggests: ifupdown
 Recommends: lsb-release
@@ -47,6 +44,8 @@ Description: shared libraries that salt requires for all packages
  .
  This particular package provides shared libraries that
  salt-master, salt-minion, and salt-syndic require to function.
+ .
+ This is the SaltStack NG build of Salt, an independent fork of Salt.
 
 
 Package: salt-master

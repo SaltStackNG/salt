@@ -23,6 +23,9 @@ log = logging.getLogger(__name__)
 # towncrier configuration for the SaltStack NG changelog, see NG-towncrier.toml
 NG_TOWNCRIER_CONFIG = "NG-towncrier.toml"
 
+# Maintainer recorded in the DEB and RPM package changelogs
+NG_PKG_MAINTAINER = "SaltStack NG <saltng-maintainers@someblackmagic.com>"
+
 # Define the command group
 changelog = command_group(
     name="changelog",
@@ -155,7 +158,7 @@ def update_rpm(ctx: Context, salt_version: Version, draft: bool = False):
     dt = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     date = dt.strftime("%a %b %d %Y")
     header = (
-        f"* {date} Salt Project <saltproject.pdl@broadcom.com> - {str_salt_version}\n"
+        f"* {date} {NG_PKG_MAINTAINER} - {str_salt_version}\n"
     )
     parts = orig.split("%changelog")
     tmpspec = "pkg/rpm/salt.spec.1"
@@ -209,7 +212,7 @@ def update_deb(ctx: Context, salt_version: Version, draft: bool = False):
     with open(tmp_debian_changelog_path, "w", encoding="utf-8") as wfp:
         wfp.write(f"salt ({salt_version}) stable; urgency=medium\n\n")
         wfp.write(formated)
-        wfp.write(f"\n -- Salt Project <saltproject.pdl@broadcom.com>  {date}\n\n")
+        wfp.write(f"\n -- {NG_PKG_MAINTAINER}  {date}\n\n")
         with open(debian_changelog_path, encoding="utf-8") as rfp:
             wfp.write(rfp.read())
     try:
