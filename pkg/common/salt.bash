@@ -370,3 +370,185 @@ _saltcp(){
 }
 
 complete -F _saltcp salt-cp
+
+
+# Roster files go through the Salt renderer system (#!py, #!jinja|yaml, ...)
+# and other roster backends (ansible, sshconfig, scan, ...) compute their
+# targets at runtime, so the host list is resolved by Salt itself.
+# Results are cached for a minute because a roster may run arbitrary code.
+# Errors of the last failed resolution are kept in
+# ${XDG_STATE_HOME:-~/.local/state}/salt/bash-completion.log
+_salt_ssh_hosts(){
+    # $1 = config dir, $2 = roster file, $3 = roster backend (may be empty)
+    local py cache_dir cache key log tmp
+    # use the interpreter Salt is installed into (onedir, venv or system)
+    py="$(head -n1 "$(command -v salt-ssh)" 2>/dev/null | sed 's/^#![[:space:]]*//')"
+    [ -x "${py%% *}" ] || py=python3
+
+    cache_dir="${XDG_RUNTIME_DIR:-/tmp}"
+    key="$(printf '%s|%s|%s' "$1" "$2" "$3" | md5sum | cut -c1-16)"
+    cache="${cache_dir}/salt-ssh-hosts-${UID}-${key}"
+    if [ -s "${cache}" ] && [ $(( $(date +%s) - $(stat -c %Y "${cache}") )) -lt 60 ]; then
+        cat "${cache}"
+        return 0
+    fi
+
+    log="${XDG_STATE_HOME:-${HOME}/.local/state}/salt/bash-completion.log"
+    mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
+    tmp="$(mktemp "${cache}.XXXXXX" 2>/dev/null)" || return 0
+
+    timeout 5 ${py} -c '
+import logging, sys
+logging.basicConfig(
+    level=logging.WARNING,
+    stream=sys.stderr,
+    format="%(asctime)s [%(name)s][%(levelname)s] %(message)s",
+)
+import salt.config, salt.roster
+opts = salt.config.master_config(sys.argv[1] + "/master")
+opts["roster_file"] = sys.argv[2]
+roster = salt.roster.Roster(opts, sys.argv[3] or opts.get("roster") or "flat")
+print("\n".join(sorted(roster.targets("*", "glob"))))
+' "$1" "$2" "$3" >"${tmp}" 2>"${tmp}.err"
+    local rc=$?
+
+    # Roster.targets() logs render errors instead of raising, so a non-empty
+    # stderr counts as a failure too: keep it in the log and do not cache
+    if [ ${rc} -ne 0 ] || [ -s "${tmp}.err" ]; then
+        {
+            printf '=== %s salt-ssh completion (rc=%s) config_dir=%s roster_file=%s roster=%s\n' \
+                "$(date '+%F %T')" "${rc}" "$1" "$2" "${3:-<config>}"
+            [ ${rc} -eq 124 ] && echo "timed out after 5 seconds"
+            cat "${tmp}.err"
+        } >"${log}" 2>/dev/null
+        cat "${tmp}"
+        rm -f "${tmp}" "${tmp}.err"
+        return 0
+    fi
+
+    rm -f "${tmp}.err"
+    mv -f "${tmp}" "${cache}"
+    cat "${cache}"
+}
+
+# fill COMPREPLY with the roster hosts matching ${cur} plus the quoted "*"
+# target; "*" stays out of compgen, which would expand it to file names
+_salt_ssh_complete_targets(){
+    local h
+    COMPREPLY=()
+    while IFS= read -r h; do
+        [ -n "${h}" ] && COMPREPLY+=("${h}")
+    done < <(compgen -W "$(_salt_ssh_hosts "$1" "$2" "$3")" -- "${cur}")
+    [[ "'*'" == "${cur}"* ]] && COMPREPLY+=("'*'")
+}
+
+_saltssh(){
+    local cur prev opts i word cdir="" roster_file="" roster_backend="" prefix=""
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    opts="-h --help --version --versions-report -c --config-dir= \
+          -l --log-level= --log-file= --log-file-level= \
+          -r --raw --raw-shell --roster= --roster-file= --refresh --refresh-cache \
+          --max-procs= --extra-filerefs= -v --verbose -s --static -w --wipe \
+          -W --rand-thin-dir -t --regen-thin --thin --relenv --pre-flight \
+          --ssh-option= --priv= --priv-passwd= -i --ignore-host-keys --no-host-keys \
+          --user= --passwd= --askpass --key-deploy --identities-only --sudo \
+          --update-roster --scan-ports= --scan-timeout= --jid= \
+          -E --pcre -L --list -G --grain -P --grain-pcre -N --nodegroup -R --range \
+          --out=pprint --out=yaml --out=json --out=raw --out=highstate --out=txt \
+          --no-color --out-indent= "
+
+    # options already on the command line; "--opt=value" is split by bash
+    # into "--opt" "=" "value"
+    cdir=/etc/salt
+    for ((i=1; i<COMP_CWORD; i++)); do
+        word="${COMP_WORDS[i+1]}"
+        if [ "${word}" = "=" ]; then
+            word="${COMP_WORDS[i+2]}"
+            [ $((i+2)) -ge ${COMP_CWORD} ] && continue
+        elif [ $((i+1)) -ge ${COMP_CWORD} ]; then
+            continue
+        fi
+        case "${COMP_WORDS[i]}" in
+            -c|--config-dir) cdir="${word}" ;;
+            --roster-file)   roster_file="${word}" ;;
+            --roster)        roster_backend="${word}" ;;
+        esac
+    done
+    # find a target: options listed with "=" in opts take a value, which may
+    # be in the next word ("--opt value") or after "=" ("--opt=value")
+    local have_target=0 skip=0
+    for ((i=1; i<COMP_CWORD; i++)); do
+        word="${COMP_WORDS[i]}"
+        if [ ${skip} -eq 1 ]; then
+            skip=0
+            [ "${word}" = "=" ] && skip=1
+            continue
+        fi
+        case "${word}" in
+            -c|-l|=) skip=1 ;;
+            --*)
+                [[ " ${opts} " == *" ${word}="* ]] && skip=1 ;;
+            -*) ;;
+            *) have_target=1; break ;;
+        esac
+    done
+
+    cdir="${cdir/#\~/${HOME}}"
+    roster_file="${roster_file/#\~/${HOME}}"
+    : "${roster_file:=${cdir}/roster}"
+
+    if [[ "${cur}" == -* ]] ; then
+        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
+        return 0
+    fi
+
+    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
+       cur=""
+    fi
+    if [ "${prev}" = "=" ] && [[ "${COMP_WORDS[COMP_CWORD-2]}" == --* ]]; then
+       prev="${COMP_WORDS[COMP_CWORD-2]}"
+    fi
+
+    case "${prev}" in
+        -c|--config-dir)
+            COMPREPLY=($(compgen -d -- "${cur}"))
+            return 0
+            ;;
+        --roster-file|--priv|--log-file)
+            COMPREPLY=($(compgen -f -- "${cur}"))
+            return 0
+            ;;
+        --roster)
+            COMPREPLY=($(compgen -W "flat ansible cache dir range scan sshconfig sshknownhosts" -- "${cur}"))
+            return 0
+            ;;
+        -l|--log-level|--log-file-level)
+            COMPREPLY=($(compgen -W "all garbage trace debug profile info warning error critical quiet" -- "${cur}"))
+            return 0
+            ;;
+        -L|--list)
+            # comma separated list: complete the last element
+            prefix=""
+            [[ "${cur}" == *,* ]] && prefix="${cur%,*},"
+            COMPREPLY=($(compgen -P "${prefix}" -W "$(_salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}")" -- "${cur##*,}"))
+            return 0
+            ;;
+        salt-ssh|-E|--pcre)
+            _salt_ssh_complete_targets "${cdir}" "${roster_file}" "${roster_backend}"
+            return 0
+            ;;
+    esac
+
+    # salt-ssh [options] '<target>' <function> [arguments]: offer hosts until
+    # the first positional word (the target) is on the command line
+    if [ "${have_target}" -eq 0 ]; then
+        _salt_ssh_complete_targets "${cdir}" "${roster_file}" "${roster_backend}"
+        return 0
+    fi
+    COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
+    return 0
+}
+
+complete -F _saltssh salt-ssh
