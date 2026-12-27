@@ -1138,6 +1138,12 @@ def workflow_config(
 
     if skip_pkg_download_tests:
         jobs["test-pkg-download"] = False
+    # CI Deps keep building when the tests are skipped: the Tests workflow
+    # runs the test suites later against the artifacts of this run.
+    if skip_tests:
+        jobs["test"] = False
+    if skip_pkg_tests:
+        jobs["test-pkg"] = False
 
     config["jobs"] = jobs
 
