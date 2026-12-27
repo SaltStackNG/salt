@@ -189,7 +189,7 @@ def test_cli_enc_dec_with_master_d_config(salt_factories, tmp_path, minion_opts)
     )
     # No master daemon is needed, but the runner writes a job record here.
     (Path(master.config["cachedir"]) / "proc").mkdir(parents=True, exist_ok=True)
-    cli = master.salt_run_cli()
+    cli = master.salt_run_cli(timeout=30)
     encrypted = cli.run("nacl.enc", data="test")
     assert encrypted.returncode == 0, encrypted
     # salt-run represents the runner's bytes return value with repr().

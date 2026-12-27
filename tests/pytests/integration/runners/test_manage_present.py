@@ -54,8 +54,8 @@ class PresenceHelper:
 
     def __init__(self, master):
         self.master = master
-        self.cli = master.salt_cli()
-        self.run_cli = master.salt_run_cli()
+        self.cli = master.salt_cli(timeout=30)
+        self.run_cli = master.salt_run_cli(timeout=30)
         self.cache = salt.cache.Cache(master.config)
 
     def seen(self, minion_id):
