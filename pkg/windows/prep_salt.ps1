@@ -51,6 +51,22 @@ function Write-Result($result, $ForegroundColor="Green") {
     }
 }
 
+# raw.githubusercontent.com intermittently answers 503 "Backend.max_conn
+# reached" under load, so retry downloads a few times before giving up.
+function Get-FileWithRetry($Uri, $OutFile, $Attempts=5) {
+    for ( $i = 1; $i -le $Attempts; $i++ ) {
+        try {
+            Invoke-WebRequest -Uri $Uri -OutFile $OutFile
+            return
+        } catch {
+            if ( $i -eq $Attempts ) { throw }
+            $delay = 5 * $i
+            Write-Host "Download failed (attempt $i/$Attempts): $($_.Exception.Message). Retrying in $delay seconds..."
+            Start-Sleep -Seconds $delay
+        }
+    }
+}
+
 #-------------------------------------------------------------------------------
 # Script Variables
 #-------------------------------------------------------------------------------
@@ -156,7 +172,7 @@ if ( $PKG ) {
 # Make sure ssm.exe is present. This is needed for VMtools
 if ( ! (Test-Path -Path "$BUILD_DIR\ssm.exe") ) {
     Write-Host "Copying SSM $ARCH to Root: " -NoNewline
-    Invoke-WebRequest -Uri "$SSM_URL" -OutFile "$BUILD_DIR\ssm.exe"
+    Get-FileWithRetry -Uri "$SSM_URL" -OutFile "$BUILD_DIR\ssm.exe"
     if ( Test-Path -Path "$BUILD_DIR\ssm.exe" ) {
         Write-Result "Success" -ForegroundColor Green
     } else {
@@ -187,7 +203,7 @@ $scripts | ForEach-Object {
 New-Item -Path $PREREQ_DIR -ItemType Directory | Out-Null
 Write-Host "Copying VCRedist 2022 $ARCH to prereqs: " -NoNewline
 $file = "vcredist_$ARCH`_2022.exe"
-Invoke-WebRequest -Uri "$VCREDIST_URL\$file" -OutFile "$PREREQ_DIR\$file"
+Get-FileWithRetry -Uri "$VCREDIST_URL\$file" -OutFile "$PREREQ_DIR\$file"
 if ( Test-Path -Path "$PREREQ_DIR\$file" ) {
     Write-Result "Success" -ForegroundColor Green
 } else {
