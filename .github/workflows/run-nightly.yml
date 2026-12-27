@@ -60,7 +60,7 @@ jobs:
     environment: workflow-restart
     strategy:
       matrix:
-        branch: [3006.x, 3007.x, 3008.x, master]
+        branch: [master]
     steps:
 
       - name: Generate a token

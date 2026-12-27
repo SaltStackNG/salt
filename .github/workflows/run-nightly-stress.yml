@@ -62,7 +62,6 @@ jobs:
         # dispatches each branch's own nightly-stress-test.yml via --ref.
         branch:
           - master
-          - 3008.x
     steps:
 
       - name: Generate a token
