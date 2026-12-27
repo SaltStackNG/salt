@@ -49,8 +49,6 @@ jobs:
   build-salt-linux:
     name: Linux
     if: ${{ toJSON(fromJSON(inputs.matrix)['linux']) != '[]' }}
-    env:
-      USE_S3_CACHE: 'false'
     runs-on:
       - ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || inputs.linux_arm_runner }}
     strategy:
@@ -112,7 +110,6 @@ jobs:
       - ${{ matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     env:
       PIP_INDEX_URL: https://pypi.org/simple
-      USE_S3_CACHE: 'false'
     steps:
       - name: "Check cores"
         shell: bash
@@ -170,7 +167,6 @@ jobs:
     runs-on: windows-latest
     env:
       PIP_INDEX_URL: https://pypi.org/simple
-      USE_S3_CACHE: 'false'
     steps:
 
       - name: "Throttle Builds"
