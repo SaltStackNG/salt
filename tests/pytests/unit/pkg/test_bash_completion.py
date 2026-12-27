@@ -166,9 +166,9 @@ def env(tmp_path):
     return {"path": tmp_path, "confdir": confdir, "environ": environ}
 
 
-def _complete(env, line):
+def _complete(env, line, cwd=None, extra_env=None):
     """
-    Return COMPREPLY for completing at the end of ``line``.
+    Return COMPREPLY for completing at the end of ``line``, run in ``cwd``.
     """
     line = line.format(confdir=env["confdir"])
     words = _comp_words(line)
@@ -186,7 +186,8 @@ def _complete(env, line):
     )
     ret = subprocess.run(
         ["bash", "--norc", "--noprofile", "-c", script],
-        env=env["environ"],
+        env={**env["environ"], **(extra_env or {})},
+        cwd=cwd,
         capture_output=True,
         text=True,
         check=False,
@@ -382,3 +383,73 @@ def test_ssh_functions_load_cleanly(env):
     assert "state." in _complete(env, "salt-ssh -c {confdir} host0 sta")
     assert not (env["path"] / "state" / "salt" / "bash-completion.log").exists()
     assert list((env["path"] / "run").glob("salt-ssh-functions-*"))
+
+
+@pytest.fixture
+def project(env):
+    """
+    A salt-ssh project: a Saltfile pointing salt and salt-ssh at a config
+    dir and roster of its own, by paths relative to the project.
+    """
+    path = env["path"] / "project"
+    conf = path / "conf"
+    (conf / "master.d").mkdir(parents=True)
+    (conf / "master").write_text((env["confdir"] / "master").read_text())
+    (conf / "master.d" / "nodegroups.conf").write_text(
+        "nodegroups:\n  project-group: L@web1\n"
+    )
+    (conf / "ssh-roster").write_text(
+        "proj1:\n  host: 10.1.0.1\nproj2:\n  host: 10.1.0.2\n"
+    )
+    (path / "Saltfile").write_text(
+        textwrap.dedent(
+            """\
+            salt:
+              config_dir: ./conf
+            salt-ssh:
+              config_dir: ./conf
+              roster_file: ./conf/ssh-roster
+            """
+        )
+    )
+    return path
+
+
+def test_saltfile_in_the_current_directory(env, project):
+    assert _complete(env, "salt-ssh ", cwd=project) == {"'*'", "proj1", "proj2"}
+    assert _complete(env, "salt -N p", cwd=project) == {"project-group"}
+
+
+@pytest.mark.parametrize("how", ["environ", "option"])
+def test_saltfile_given_explicitly(env, project, how):
+    if how == "environ":
+        line, extra_env = "salt-ssh p", {"SALT_SALTFILE": str(project / "Saltfile")}
+    else:
+        line, extra_env = f"salt-ssh --saltfile={project}/Saltfile p", None
+    assert _complete(env, line, cwd=project, extra_env=extra_env) == {
+        "proj1",
+        "proj2",
+    }
+
+
+def test_command_line_wins_over_the_saltfile(env, project):
+    """
+    An option given on the command line replaces only its own Saltfile
+    value, as in SaltfileMixIn: -c leaves the Saltfile roster_file alone.
+    """
+    assert _complete(env, "salt -c {confdir} -N w", cwd=project) == {"webs"}
+    assert _complete(env, "salt-ssh -c {confdir} p", cwd=project) == {
+        "proj1",
+        "proj2",
+    }
+    assert _complete(env, "salt-ssh --roster-file {confdir}/roster h", cwd=project) == {
+        "host0",
+        "host1",
+    }
+
+
+def test_broken_saltfile_is_logged(env, project):
+    (project / "Saltfile").write_text("salt-ssh:\n  config_dir: ./conf\nnot yaml\n")
+    assert _complete(env, "salt-ssh ", cwd=project) == {"'*'"}
+    log = env["path"] / "state" / "salt" / "bash-completion.log"
+    assert "Saltfile" in log.read_text()

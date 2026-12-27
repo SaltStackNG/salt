@@ -144,6 +144,24 @@ _salt_init_config(){
     [ -n "${_salt_cdir}" ] && _salt_c_args=(-c "${_salt_cdir}")
 }
 
+# Print the Saltfile the command loads, searched like SaltfileMixIn in
+# salt/utils/parsers.py: --saltfile, $SALT_SALTFILE, ./Saltfile and
+# ~/.salt/Saltfile. Its relative paths are relative to the current
+# directory.
+_salt_saltfile(){
+    local path
+    path="$(_salt_opt_value --saltfile)"
+    [ -n "${path}" ] || path="${SALT_SALTFILE}"
+    if [ -z "${path}" ]; then
+        if [ -f "${PWD}/Saltfile" ]; then
+            path="${PWD}/Saltfile"
+        elif [ -f "${HOME}/.salt/Saltfile" ]; then
+            path="${HOME}/.salt/Saltfile"
+        fi
+    fi
+    printf '%s' "${path}"
+}
+
 # Set cur and prev for the word being completed. "--opt=<Tab>" reaches us
 # as "--opt" "=": readline keeps the "=" and completes what follows it, so
 # complete an empty word after "--opt".
@@ -335,11 +353,18 @@ _salt_python(){
 # Errors of the last failed run are kept in
 # ${XDG_STATE_HOME:-~/.local/state}/salt/bash-completion.log
 # The run is cut after _salt_py_timeout seconds (default 5).
+# The code gets cli_config(prog, **cli): the options of command prog, the
+# non-empty command line values in cli over its Saltfile section, with
+# config_dir defaulting to /etc/salt.
 _salt_py_query(){
-    local cmd="$1" name="$2" code="$3" py key cache log tmp rc
+    local cmd="$1" name="$2" code="$3" py key cache log tmp rc saltfile
     local limit="${_salt_py_timeout:-5}"
     shift 3
-    key="$(printf '%s|' "$@" | md5sum | cut -c1-16)"
+    saltfile="$(_salt_saltfile)"
+    # the Saltfile and the directory its relative paths start from select
+    # the result too
+    key="$(printf '%s|' "$@" "${saltfile}" "${saltfile:+$(stat -c %Y "${saltfile}" 2>/dev/null)}" "${saltfile:+${PWD}}" \
+        | md5sum | cut -c1-16)"
     cache="${XDG_RUNTIME_DIR:-/tmp}/salt-${name}-${UID}-${key}"
     if [ -s "${cache}" ] && [ $(( $(date +%s) - $(stat -c %Y "${cache}") )) -lt 60 ]; then
         cat "${cache}"
@@ -351,12 +376,23 @@ _salt_py_query(){
     mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
     tmp="$(mktemp "${cache}.XXXXXX" 2>/dev/null)" || return 0
 
-    timeout "${limit}" ${py} -c "import logging, sys
+    _SALT_COMP_SALTFILE="${saltfile}" timeout "${limit}" ${py} -c "import logging, os, sys
 logging.basicConfig(
     level=logging.WARNING,
     stream=sys.stderr,
     format='%(asctime)s [%(name)s][%(levelname)s] %(message)s',
 )
+
+def cli_config(prog, **cli):
+    import salt.config
+    conf = {}
+    saltfile = os.environ.get('_SALT_COMP_SALTFILE')
+    if saltfile:
+        conf.update(salt.config._read_conf_file(saltfile).get(prog) or {})
+    conf.update({key: value for key, value in cli.items() if value})
+    conf['config_dir'] = conf.get('config_dir') or '/etc/salt'
+    return conf
+
 ${code}" "$@" >"${tmp}" 2>"${tmp}.err"
     rc=$?
 
@@ -368,6 +404,7 @@ ${code}" "$@" >"${tmp}" 2>"${tmp}.err"
             printf '=== %s %s completion (rc=%s)' "$(date '+%F %T')" "${name}" "${rc}"
             printf ' %q' "$@"
             printf '\n'
+            [ -n "${saltfile}" ] && printf 'Saltfile %s, cwd %s\n' "${saltfile}" "${PWD}"
             [ ${rc} -eq 124 ] && echo "timed out after ${limit} seconds"
             cat "${tmp}.err"
         } >"${log}" 2>/dev/null
@@ -409,14 +446,15 @@ _salt_get_keys(){
     done
 }
 
-# Nodegroup names from the master config, includes (master.d/*.conf)
-# and any YAML layout included.
+# Nodegroup names from the master config of the command being completed,
+# includes (master.d/*.conf) and any YAML layout included.
 _salt_get_nodegroups(){
     _salt_py_query salt nodegroups '
 import salt.config
-opts = salt.config.master_config(sys.argv[1] + "/master")
+conf = cli_config(sys.argv[1], config_dir=sys.argv[2])
+opts = salt.config.master_config(os.path.join(conf["config_dir"], "master"))
 print("\n".join(sorted(str(name) for name in (opts.get("nodegroups") or {}))))
-' "${_salt_cdir:-/etc/salt}"
+' "${COMP_WORDS[0]##*/}" "${_salt_cdir}"
 }
 
 # $1 = "local" (salt-call), "remote" (salt) or "runner" (salt-run)
@@ -439,9 +477,10 @@ _salt_list_functions(){
         runner)
             _salt_py_query salt-run runner-functions '
 import salt.config, salt.loader
-opts = salt.config.master_config(sys.argv[1] + "/master")
+conf = cli_config("salt-run", config_dir=sys.argv[1])
+opts = salt.config.master_config(os.path.join(conf["config_dir"], "master"))
 print("\n".join(sorted(salt.loader.runner(opts))))
-' "${_salt_cdir:-/etc/salt}"
+' "${_salt_cdir}"
             ;;
         ssh)
             # salt-ssh runs its wrapper of a function (state.*, grains.*,
@@ -451,7 +490,8 @@ print("\n".join(sorted(salt.loader.runner(opts))))
             local _salt_py_timeout=15
             _salt_py_query salt-ssh ssh-functions '
 import salt.config, salt.loader
-master = salt.config.master_config(sys.argv[1] + "/master")
+conf = cli_config("salt-ssh", config_dir=sys.argv[1])
+master = salt.config.master_config(os.path.join(conf["config_dir"], "master"))
 names = set(salt.loader.ssh_wrapper(master))
 opts = salt.config.minion_config(None)
 for key in ("root_dir", "cachedir", "pki_dir", "extension_modules"):
@@ -460,7 +500,7 @@ opts["file_client"] = "local"
 opts["grains"] = salt.loader.grains(opts)
 names.update(salt.loader.minion_mods(opts, utils=salt.loader.utils(opts)))
 print("\n".join(sorted(names)))
-' "${_salt_cdir:-/etc/salt}"
+' "${_salt_cdir}"
             ;;
     esac | sed '/^$/d' | sort -u
 }
@@ -469,7 +509,7 @@ print("\n".join(sorted(names)))
 # "st" completes to "state." first. $1 = "local", "remote", "runner" or
 # "ssh".
 _salt_get_coms() {
-    local cache cache_timeout tmp
+    local cache cache_timeout tmp scope saltfile
     # SALT_COMP_CACHE_FUNCTIONS is a path prefix; the lists must not
     # share a file
     if [ -n "${SALT_COMP_CACHE_FUNCTIONS}" ]; then
@@ -477,8 +517,13 @@ _salt_get_coms() {
     else
         cache="${HOME}/.cache/salt-${1}-comp-cache_functions"
     fi
-    if [ -n "${_salt_cdir}" ]; then
-        cache="${cache}-$(printf '%s' "${_salt_cdir}" | md5sum | cut -c1-16)"
+    # the commands read the Saltfile, whose relative paths start from the
+    # current directory, so it selects the list like -c does
+    scope="${_salt_cdir}"
+    saltfile="$(_salt_saltfile)"
+    [ -n "${saltfile}" ] && scope="${scope}|${saltfile}|${PWD}"
+    if [ -n "${scope}" ]; then
+        cache="${cache}-$(printf '%s' "${scope}" | md5sum | cut -c1-16)"
     fi
     cache_timeout="${SALT_COMP_CACHE_TIMEOUT:-last hour}"
 
@@ -729,12 +774,16 @@ complete -F _saltrun salt-run
 # and other roster backends (ansible, sshconfig, scan, ...) compute their
 # targets at runtime, so the host list is resolved by Salt itself.
 _salt_ssh_hosts(){
-    # $1 = config dir, $2 = roster file, $3 = roster backend (may be empty)
+    # $1 = config dir, $2 = roster file, $3 = roster backend as given on
+    # the command line, empty for the Saltfile value or the default
     _salt_py_query salt-ssh ssh-hosts '
 import salt.config, salt.roster
-opts = salt.config.master_config(sys.argv[1] + "/master")
-opts["roster_file"] = sys.argv[2]
-roster = salt.roster.Roster(opts, sys.argv[3] or opts.get("roster") or "flat")
+conf = cli_config(
+    "salt-ssh", config_dir=sys.argv[1], roster_file=sys.argv[2], roster=sys.argv[3]
+)
+opts = salt.config.master_config(os.path.join(conf["config_dir"], "master"))
+opts["roster_file"] = conf.get("roster_file") or os.path.join(conf["config_dir"], "roster")
+roster = salt.roster.Roster(opts, conf.get("roster") or opts.get("roster") or "flat")
 print("\n".join(sorted(roster.targets("*", "glob"))))
 ' "$1" "$2" "$3"
 }
@@ -754,11 +803,10 @@ _saltssh(){
     COMPREPLY=()
     _salt_init_words
 
+    # the defaults and the Saltfile values are resolved by _salt_ssh_hosts
     cdir="$(_salt_opt_value -c --config-dir)"
     _salt_cdir="${cdir}"
-    : "${cdir:=/etc/salt}"
     roster_file="$(_salt_opt_value --roster-file)"
-    : "${roster_file:=${cdir}/roster}"
     roster_backend="$(_salt_opt_value --roster)"
 
     if [[ "${cur}" == -* ]] ; then
