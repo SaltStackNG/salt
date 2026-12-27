@@ -29,6 +29,12 @@ CHANGELOG_TYPES = (
 CHANGELOG_ENTRY_RE = re.compile(
     r"([\d]+|(CVE|cve)-[\d]{{4}}-[\d]+)\.({})(\.md)?$".format("|".join(CHANGELOG_TYPES))
 )
+# SaltStack NG entries without an issue in SaltStackNG/salt (e.g. changes
+# integrated from upstream pull requests) use towncrier orphan fragments:
+# +<name>.<type>.md, linking the source in the entry text.
+NG_ORPHAN_ENTRY_RE = re.compile(
+    r"\+[A-Za-z0-9][A-Za-z0-9_-]*\.({})\.md$".format("|".join(CHANGELOG_TYPES))
+)
 
 # Define the command group
 changelog = command_group(
@@ -81,9 +87,10 @@ def check_changelog_entries(ctx: Context, files: list[pathlib.Path]):
         tools.utils.REPO_ROOT / "tests" / "integration" / "files"
     )
     # Upstream Salt entries live in changelog/, SaltStack NG entries in NG-changelog/
+    ng_changelog_entries_path = tools.utils.REPO_ROOT / "NG-changelog"
     changelog_entries_paths = (
         tools.utils.REPO_ROOT / "changelog",
-        tools.utils.REPO_ROOT / "NG-changelog",
+        ng_changelog_entries_path,
     )
     exitcode = 0
     for entry in files:
@@ -93,6 +100,11 @@ def check_changelog_entries(ctx: Context, files: list[pathlib.Path]):
             _relative_to_any(path, changelog_entries_paths)
             if path.name in (".keep", ".template.jinja"):
                 # This is the file we use so git doesn't delete the changelog/ directory
+                continue
+            if path.parent == ng_changelog_entries_path and NG_ORPHAN_ENTRY_RE.match(
+                path.name
+            ):
+                # A SaltStack NG entry without an issue number
                 continue
             # Is it named properly
             if not CHANGELOG_ENTRY_RE.match(path.name):
