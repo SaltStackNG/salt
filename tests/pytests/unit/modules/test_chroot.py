@@ -59,6 +59,9 @@ def test__create_and_execute_salt_state_cleans_up(tmp_path, failure, monkeypatch
     trans_tar = host_tmp / "trans.tgz"
     trans_tar.write_bytes(b"tarball")
 
+    fail = MagicMock(side_effect=OSError(failure)) if failure else None
+    rm_rf = fail if failure == "rm_rf" else salt.utils.files.rm_rf
+
     with patch(
         "salt.client.ssh.wrapper.state._cleanup_slsmod_low_data", MagicMock()
     ), patch(
@@ -68,20 +71,15 @@ def test__create_and_execute_salt_state_cleans_up(tmp_path, failure, monkeypatch
     ), patch(
         "salt.modules.chroot.call", MagicMock(return_value={"ret": True})
     ), patch.dict(
-        chroot.__utils__, {"files.rm_rf": salt.utils.files.rm_rf}
+        chroot.__utils__, {"files.rm_rf": rm_rf}
     ):
         if failure:
-            fail = MagicMock(side_effect=OSError(failure))
-            if failure == "rm_rf":
-                chroot.__utils__["files.rm_rf"] = fail
-            elif failure == "get_hash":
+            if failure == "get_hash":
                 monkeypatch.setattr("salt.utils.hashutils.get_hash", fail)
-            else:
+            elif failure == "mkdtemp":
                 monkeypatch.setattr("tempfile.mkdtemp", fail)
             with pytest.raises(OSError, match=failure):
-                chroot._create_and_execute_salt_state(
-                    str(root), {}, {}, False, "md5"
-                )
+                chroot._create_and_execute_salt_state(str(root), {}, {}, False, "md5")
         else:
             assert chroot._create_and_execute_salt_state(
                 str(root), {}, {}, False, "md5"

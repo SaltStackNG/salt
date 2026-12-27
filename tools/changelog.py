@@ -131,9 +131,7 @@ def update_rpm(ctx: Context, salt_version: Version, draft: bool = False):
     if salt_version is None:
         salt_version = _get_salt_version(ctx)
     salt_version = _get_pkg_version(ctx, salt_version)
-    changes = _get_pkg_changelog_contents(
-        ctx, salt_version, config=NG_TOWNCRIER_CONFIG
-    )
+    changes = _get_pkg_changelog_contents(ctx, salt_version, config=NG_TOWNCRIER_CONFIG)
 
     if salt_version.post is not None:
         rpm_version = ".".join(str(p) for p in salt_version.release)
@@ -157,9 +155,7 @@ def update_rpm(ctx: Context, salt_version: Version, draft: bool = False):
     )
     dt = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     date = dt.strftime("%a %b %d %Y")
-    header = (
-        f"* {date} {NG_PKG_MAINTAINER} - {str_salt_version}\n"
-    )
+    header = f"* {date} {NG_PKG_MAINTAINER} - {str_salt_version}\n"
     parts = orig.split("%changelog")
     tmpspec = "pkg/rpm/salt.spec.1"
     with open(tmpspec, "w", encoding="utf-8") as wfp:
@@ -200,9 +196,7 @@ def update_deb(ctx: Context, salt_version: Version, draft: bool = False):
     if salt_version is None:
         salt_version = _get_salt_version(ctx)
     salt_version = _get_pkg_version(ctx, salt_version)
-    changes = _get_pkg_changelog_contents(
-        ctx, salt_version, config=NG_TOWNCRIER_CONFIG
-    )
+    changes = _get_pkg_changelog_contents(ctx, salt_version, config=NG_TOWNCRIER_CONFIG)
     formated = "\n".join([f"  {_.replace('-', '*', 1)}" for _ in changes.split("\n")])
     dt = datetime.datetime.utcnow()
     date = dt.strftime("%a, %d %b %Y %H:%M:%S +0000")

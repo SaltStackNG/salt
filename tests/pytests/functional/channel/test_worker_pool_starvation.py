@@ -30,7 +30,6 @@ import salt.crypt
 import salt.pillar
 from tests.conftest import FIPS_TESTRUN
 
-
 pytestmark = [
     pytest.mark.slow_test,
     pytest.mark.skip_on_spawning_platform(
@@ -212,9 +211,9 @@ async def test_auth_under_pillar_load(request, routing):
                     if task.done():
                         task.result()
                         pytest.fail("Pillar returned before the workers were released")
-                assert time.monotonic() < deadline, (
-                    f"Only {len(list(gate.iterdir()))} of {WORKER_COUNT} workers occupied"
-                )
+                assert (
+                    time.monotonic() < deadline
+                ), f"Only {len(list(gate.iterdir()))} of {WORKER_COUNT} workers occupied"
                 await asyncio.sleep(0.1)
 
             # A full minion startup also needs pillar, which is deliberately
