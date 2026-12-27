@@ -123,6 +123,9 @@ def generate_workflows(ctx: Context):
         "Scheduled": {
             "template": "scheduled.yml",
         },
+        "Tests": {
+            "template": "tests.yml",
+        },
     }
     test_salt_pkg_listing = TEST_SALT_PKG_LISTING
 

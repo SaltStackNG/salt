@@ -51,6 +51,31 @@ gh pr checks <PR-NUMBER> --repo saltstack/salt
 gh run watch <RUN-ID> --repo saltstack/salt
 ```
 
+## Running the Test Suites in CI
+
+The CI workflow only builds (lint, onedir, packages, docs, CI deps). The test
+suites run on request through the manual Tests workflow, against the artifacts
+of a CI run and at that run's commit:
+
+```bash
+# Latest completed CI run of master, every enabled OS, zeromq, all chunks
+gh workflow run tests.yml --repo SaltStackNG/salt --ref master
+
+# A given CI run, two OSes, only unit and integration, also tcp, no splitting
+gh workflow run tests.yml --repo SaltStackNG/salt --ref master \
+  -f run-id=<CI-RUN-ID> -f slugs=debian-13,ubuntu-26.04 \
+  -f chunks=unit,integration -f transports=zeromq,tcp -f split=false
+
+# Only the package install tests
+gh workflow run tests.yml --repo SaltStackNG/salt --ref master \
+  -f slugs=rockylinux-9-pkg,ubuntu-26.04-pkg -f salt-tests=false
+```
+
+`slugs` takes the slugs from `cicd/shared-gh-workflows-context.yml` (`all`
+for every enabled OS, a disabled OS can be requested by its slug). macOS is
+only tested when the CI run built it. The CI artifacts are kept for 7 days.
+Nightly, scheduled and staging runs keep running the test suites themselves.
+
 ## Branch Strategy
 
 - **Main PR branch**: `master` (not `main`)
