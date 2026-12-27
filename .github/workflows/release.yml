@@ -157,13 +157,12 @@ jobs:
         shell: bash
         run: |
           git config --global --add safe.directory "$(pwd)"
-          git config --global user.name "Salt Project Packaging"
-          git config --global user.email saltproject-packaging@vmware.com
-          git config --global user.signingkey 64CBBC8173D76B3F
+          git config --global user.name "SaltStack NG Packaging"
+          git config --global user.email saltng-maintainers@someblackmagic.com
           git config --global commit.gpgsign true
 
       - name: Setup GnuPG
-        if: ${{ github.repository == 'saltstack/salt' || github.repository == 'saltstack/salt-priv' || github.repository == 'saltstack/salt-nightlies' }}
+        if: ${{ github.repository == 'saltstack/salt' || github.repository == 'saltstack/salt-priv' || github.repository == 'saltstack/salt-nightlies' || github.repository == 'SaltStackNG/salt' }}
         env:
           SIGNING_GPG_KEY: ${{ secrets.SIGNING_GPG_KEY }}
           SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
@@ -180,6 +179,10 @@ jobs:
           EOF
           echo "${SIGNING_PASSPHRASE}" > "${GNUPGHOME}/passphrase"
           echo "${SIGNING_GPG_KEY}" | gpg --import -
+          # Sign commits and tags with whatever key SIGNING_GPG_KEY provides
+          # instead of a hardcoded key id
+          SIGN_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr" {print $10; exit}')
+          git config --global user.signingkey "${SIGN_KEY_ID}"
 
       - name: Download Release Patch
         env:
