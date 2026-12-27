@@ -2,9 +2,10 @@ name: Run Nightly Builds
 
 on:
   workflow_dispatch: {}
-  schedule:
-    # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#onschedule
-    - cron: '0 0 * * *'  # Every day at 0AM
+  # TEMPORARILY DISABLED: periodic builds are switched off. Uncomment to re-enable.
+  # schedule:
+  #  # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#onschedule
+  #  - cron: '0 0 * * *'  # Every day at 0AM
 
 permissions:
   contents: read  # for dorny/paths-filter to fetch a list of changed files

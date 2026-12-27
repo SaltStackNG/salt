@@ -26,10 +26,11 @@ name: mirror from saltstack/salt
 
 on:
   workflow_dispatch: {}
-  schedule:
-    # 23:30 UTC — 30 minutes before run-nightly.yml (00:00 UTC) so mirrored
-    # branches are up-to-date when the nightly scheduler fires.
-    - cron: '30 23 * * *'
+  # TEMPORARILY DISABLED: periodic builds are switched off. Uncomment to re-enable.
+  # schedule:
+  #  # 23:30 UTC — 30 minutes before run-nightly.yml (00:00 UTC) so mirrored
+  #  # branches are up-to-date when the nightly scheduler fires.
+  #  - cron: '30 23 * * *'
 
 permissions:
   contents: read
