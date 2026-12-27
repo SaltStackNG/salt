@@ -54,6 +54,9 @@ log = logging.getLogger(__name__)
 # Upper bound on the per-process presence write throttle table
 PRESENCE_MEMO_MAX = 65536
 
+# Serialises the lazy creation of each channel's cache-bank barrier lock.
+_CACHE_BANK_BARRIER_LOCK_INIT = threading.Lock()
+
 
 def _get_crypticle(opts, key_string, key_size=192, serial=0):
     """
@@ -2872,10 +2875,20 @@ class MasterPubServerChannel:
         is refactored to "snapshot the bank list under the lock,
         release, then call release for each bank unlocked" so no
         re-entry occurs.
+
+        The first call can come from the executor thread and the
+        event-loop thread at the same time, so the creation itself is
+        guarded; two threads holding two different locks would not
+        exclude each other.
         """
-        if not hasattr(self, "_cache_bank_barrier_lock"):
-            self._cache_bank_barrier_lock = threading.Lock()
-        return self._cache_bank_barrier_lock
+        lock = getattr(self, "_cache_bank_barrier_lock", None)
+        if lock is None:
+            with _CACHE_BANK_BARRIER_LOCK_INIT:
+                lock = getattr(self, "_cache_bank_barrier_lock", None)
+                if lock is None:
+                    lock = threading.Lock()
+                    self._cache_bank_barrier_lock = lock
+        return lock
 
     def _handle_delegate_cache_write(self, payload):
         """
