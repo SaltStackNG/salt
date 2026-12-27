@@ -761,6 +761,14 @@ def _macos_enabled(ctx, gh_event, labels):
     the releases need its packages.
     """
     workflow = os.environ.get("GITHUB_WORKFLOW", "")
+    if workflow == "Tests":
+        # The Tests workflow tests the artifacts of a CI run, which only has
+        # macOS artifacts when that run built macOS.
+        if os.environ.get("TESTS_MACOS_ARTIFACTS", "").lower() == "true":
+            ctx.info("macOS enabled, the tested CI run built it.")
+            return True
+        ctx.info("macOS disabled, the tested CI run did not build it.")
+        return False
     if workflow != "CI":
         ctx.info(f"macOS enabled, the {workflow!r} workflow always builds it.")
         return True

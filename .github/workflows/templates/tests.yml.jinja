@@ -1,0 +1,217 @@
+# Do not edit these workflows directly as the changes made will be overwritten.
+# Instead, edit the template '<{ template }>'
+<%- set gh_actions_workflows_python_version = "3.14" %>
+---
+name: <{ workflow_name }>
+run-name: "<{ workflow_name }> (${{ inputs.run-id && format('CI run {0}', inputs.run-id) || format('latest CI on {0}', github.ref_name) }}: ${{ inputs.slugs }} / ${{ inputs.chunks }} / ${{ inputs.transports }})"
+
+# The CI workflow only builds. This workflow runs the test suites on request
+# against the artifacts of a CI run, checked out at that run's commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        type: string
+        required: false
+        default: ""
+        description: >-
+          ID of the CI run to test. Empty takes the latest completed CI run of
+          the selected branch with build artifacts.
+      slugs:
+        type: string
+        required: false
+        default: all
+        description: >-
+          Comma separated OS slugs, 'all' for every enabled OS. Package test
+          slugs end in -pkg. A disabled OS can be requested by its slug.
+      chunks:
+        type: string
+        required: false
+        default: unit,functional,integration,scenarios
+        description: Comma separated test chunks (unit, functional, integration, scenarios)
+      transports:
+        type: string
+        required: false
+        default: zeromq
+        description: >-
+          Comma separated transports (zeromq, tcp). tcp runs on every selected
+          OS when requested here.
+      split:
+        type: boolean
+        required: false
+        default: true
+        description: Split the large chunks into parallel groups
+      salt-tests:
+        type: boolean
+        required: false
+        default: true
+        description: Run the Salt test suite
+      pkg-tests:
+        type: boolean
+        required: false
+        default: true
+        description: Run the package install tests
+
+permissions:
+  contents: read
+  actions: read  # to download the artifacts of the tested CI run
+
+env:
+  COLUMNS: 190
+  CACHE_SEED: SEED-4  # Bump the number to invalidate all caches
+  RELENV_DATA: "${{ github.workspace }}/.relenv"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  RAISE_DEPRECATIONS_RUNTIME_ERRORS: "1"
+
+jobs:
+
+  prepare-workflow:
+    name: Prepare Workflow Run
+    runs-on: ubuntu-24.04
+    outputs:
+      run-id: ${{ steps.ci-run.outputs.run-id }}
+      sha: ${{ steps.ci-run.outputs.sha }}
+      salt-version: ${{ steps.ci-run.outputs.salt-version }}
+      cache-seed: ${{ steps.set-cache-seed.outputs.cache-seed }}
+      config: ${{ steps.workflow-config.outputs.config }}
+    env:
+      LINUX_ARM_RUNNER: ${{ vars.LINUX_ARM_RUNNER }}
+    steps:
+      - name: Find The CI Run To Test
+        id: ci-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          set -euo pipefail
+          artifacts() {
+            gh api --paginate "repos/${REPO}/actions/runs/$1/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name'
+          }
+          if [ -z "${RUN_ID}" ]; then
+            for id in $(gh run list -R "${REPO}" --workflow ci.yml --branch "${BRANCH}" --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
+              if artifacts "${id}" | grep -q -- '-onedir-linux-x86_64\.tar\.xz$'; then
+                RUN_ID="${id}"
+                break
+              fi
+            done
+            if [ -z "${RUN_ID}" ]; then
+              echo "::error::No completed CI run with build artifacts found on ${BRANCH}"
+              exit 1
+            fi
+          fi
+          WORKFLOW_PATH=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.path')
+          if [ "${WORKFLOW_PATH}" != ".github/workflows/ci.yml" ]; then
+            echo "::error::Run ${RUN_ID} is a run of ${WORKFLOW_PATH}, not of the CI workflow"
+            exit 1
+          fi
+          SHA=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.head_sha')
+          NAMES=$(artifacts "${RUN_ID}")
+          ONEDIR=$(echo "${NAMES}" | grep -- '-onedir-linux-x86_64\.tar\.xz$' | head -n 1 || true)
+          if [ -z "${ONEDIR}" ]; then
+            echo "::error::CI run ${RUN_ID} has no Linux onedir artifact, it did not build or its artifacts expired"
+            exit 1
+          fi
+          SALT_VERSION=$(echo "${ONEDIR}" | sed -E 's/^salt-(.+)-onedir-linux-x86_64\.tar\.xz$/\1/')
+          MACOS=false
+          if echo "${NAMES}" | grep -q -- '-onedir-macos-'; then
+            MACOS=true
+          fi
+          {
+            echo "run-id=${RUN_ID}"
+            echo "sha=${SHA}"
+            echo "salt-version=${SALT_VERSION}"
+            echo "macos=${MACOS}"
+          } | tee -a "${GITHUB_OUTPUT}"
+          {
+            echo "### Testing CI run [${RUN_ID}](${GITHUB_SERVER_URL}/${REPO}/actions/runs/${RUN_ID})"
+            echo ""
+            echo "- Commit: \`${SHA}\`"
+            echo "- Salt version: \`${SALT_VERSION}\`"
+            echo "- macOS artifacts: ${MACOS}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ steps.ci-run.outputs.sha }}
+
+      - name: Set up Python <{ gh_actions_workflows_python_version }>
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "<{ gh_actions_workflows_python_version }>"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: ${{ env.CACHE_SEED }}
+
+      - name: Set Cache Seed Output
+        id: set-cache-seed
+        run: |
+          tools ci define-cache-seed ${{ env.CACHE_SEED }}
+
+      - name: Define workflow config
+        id: workflow-config
+        env:
+          TESTS_MACOS_ARTIFACTS: ${{ steps.ci-run.outputs.macos }}
+          SLUGS: ${{ inputs.slugs }}
+          CHUNKS: ${{ inputs.chunks }}
+          TRANSPORTS: ${{ inputs.transports }}
+        run: |
+          echo '{}' > changed-files.json
+          ARGS=(--test-slugs "${SLUGS}" --chunks "${CHUNKS}" --transports "${TRANSPORTS}")
+          if [ "${{ inputs.split }}" != "true" ]; then
+            ARGS+=(--no-split)
+          fi
+          if [ "${{ inputs.salt-tests }}" != "true" ]; then
+            ARGS+=(--skip-tests)
+          fi
+          if [ "${{ inputs.pkg-tests }}" != "true" ]; then
+            ARGS+=(--skip-pkg-tests)
+          fi
+          tools ci workflow-config "${ARGS[@]}" --skip-pkg-download-tests \
+            "${{ steps.ci-run.outputs.salt-version }}" ${{ github.event_name }} changed-files.json
+
+  test:
+    name: Test Salt
+    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test'] }}
+    needs:
+      - prepare-workflow
+    uses: ./.github/workflows/test-action.yml
+    with:
+      nox-session: ci-test-onedir
+      nox-version: <{ nox_version }>
+      ci-python-version: "<{ gh_actions_workflows_python_version }>"
+      testrun: ${{ toJSON(fromJSON(needs.prepare-workflow.outputs.config)['testrun']) }}
+      salt-version: "${{ needs.prepare-workflow.outputs.salt-version }}"
+      cache-prefix: ${{ needs.prepare-workflow.outputs.cache-seed }}|<{ python_version }>
+      skip-code-coverage: true
+      workflow-slug: tests
+      default-timeout: 180
+      matrix: ${{ toJSON(fromJSON(needs.prepare-workflow.outputs.config)['test-matrix']) }}
+      linux_arm_runner: ${{ fromJSON(needs.prepare-workflow.outputs.config)['linux_arm_runner'] }}
+      raise-deprecations-runtime-errors: "1"
+      artifacts-run-id: ${{ needs.prepare-workflow.outputs.run-id }}
+      checkout-ref: ${{ needs.prepare-workflow.outputs.sha }}
+
+  test-packages:
+    name: Test Package
+    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test-pkg'] }}
+    needs:
+      - prepare-workflow
+    uses: ./.github/workflows/test-packages-action.yml
+    with:
+      nox-session: ci-test-onedir
+      salt-version: "${{ needs.prepare-workflow.outputs.salt-version }}"
+      nox-version: <{ nox_version }>
+      ci-python-version: "<{ gh_actions_workflows_python_version }>"
+      cache-prefix: ${{ needs.prepare-workflow.outputs.cache-seed }}|<{ python_version }>
+      skip-code-coverage: true
+      testing-releases: "[]"
+      matrix: ${{ toJSON(fromJSON(needs.prepare-workflow.outputs.config)['pkg-test-matrix']) }}
+      linux_arm_runner: ${{ fromJSON(needs.prepare-workflow.outputs.config)['linux_arm_runner'] }}
+      raise-deprecations-runtime-errors: "1"
+      artifacts-run-id: ${{ needs.prepare-workflow.outputs.run-id }}
+      checkout-ref: ${{ needs.prepare-workflow.outputs.sha }}
