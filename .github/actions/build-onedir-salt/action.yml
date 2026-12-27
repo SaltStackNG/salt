@@ -35,7 +35,10 @@ runs:
         platform: ${{ inputs.platform }}
         arch: ${{ inputs.arch }}
         python-version: "${{ inputs.python-version }}"
-        cache-prefix: ${{ inputs.cache-prefix }}|relenv|${{ inputs.salt-version }}
+        # Deliberately not keyed on the Salt version: it changes on every
+        # commit, while the dependencies only change with the lock files,
+        # which build-onedir-deps already hashes into the key.
+        cache-prefix: ${{ inputs.cache-prefix }}|relenv
 
     - name: Download Source Tarball
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -59,7 +62,7 @@ runs:
       shell: bash
       run: |
         cd artifacts/
-        tar -cJf ${{ inputs.package-name }}-${{ inputs.salt-version }}-onedir-${{ inputs.platform }}-${{ inputs.arch }}.tar.xz  ${{ inputs.package-name }}
+        XZ_OPT=-T0 tar -cJf ${{ inputs.package-name }}-${{ inputs.salt-version }}-onedir-${{ inputs.platform }}-${{ inputs.arch }}.tar.xz  ${{ inputs.package-name }}
 
     - name: Create Archive (Zipfile)
       if: ${{ inputs.platform == 'windows' }}
