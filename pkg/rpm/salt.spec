@@ -53,9 +53,13 @@ Release: 0
 Summary: A parallel remote execution system
 Group:   System Environment/Daemons
 License: ASL 2.0
-URL:     https://saltproject.io/
+URL:     https://github.com/SaltStackNG/salt
+Vendor:  SaltStack NG
+Packager: SaltStack NG <saltng-maintainers@someblackmagic.com>
 
 Provides:  salt = %{version}
+# Identifies the SaltStack NG build, all salt subpackages require this package
+Provides:  salt-ng = %{version}
 Obsoletes: salt3 < 3006
 Obsoletes: salt3006
 
