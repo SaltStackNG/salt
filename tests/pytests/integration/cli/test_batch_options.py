@@ -35,6 +35,7 @@ import time
 
 import pytest
 
+import salt.utils.batch_state
 import salt.utils.files
 import salt.utils.platform
 
@@ -114,7 +115,13 @@ def long_running_fun():
     Uses ``test.sleep`` so we avoid ``state.apply``'s per-minion
     lock (which would make sequential tests collide when an earlier
     sleep is still running on a minion).
+
+    On Windows a single ``salt-run`` call takes up to a minute from
+    start to exit, so each minion sleeps long enough for the batch to
+    outlast one runner call.
     """
+    if salt.utils.platform.is_windows():
+        return ("test.sleep", "60")
     return ("test.sleep", "5")
 
 
@@ -492,30 +499,34 @@ def _spawn_long_batch(salt_cli, fun, arg, batch_size="1", timeout=120):
     return t, result_box
 
 
-def _find_active_sync_jid(salt_run_cli, run_timeout, *, want_driver="cli"):
+def _find_active_sync_jid(
+    salt_master, runner_thread, run_timeout, *, want_driver="cli"
+):
     """
-    Poll ``batch.list_active`` until we see a sync-CLI-driver batch
-    and return its JID.
+    Wait for the BatchManager to add a sync-CLI-driver batch to the
+    master's active index and return its JID.
 
-    Returns ``None`` if nothing shows up before the local deadline.
+    Reads the on-disk index directly instead of polling ``salt-run
+    batch.list_active``: on Windows each runner call takes up to a
+    minute, longer than a short batch lives, so polling through the CLI
+    can miss the batch entirely.
+
+    Returns ``None`` if the batch CLI exits or the deadline passes
+    first.
     """
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        rs = salt_run_cli.run(
-            "batch.list_active",
-            "--out=json",
-            _timeout=run_timeout,
-        )
-        active = rs.data if rs.data is not None else None
-        if isinstance(active, list):
-            for entry in active:
-                if isinstance(entry, dict) and entry.get("driver") == want_driver:
-                    return entry.get("jid")
+    opts = salt_master.config
+    deadline = time.monotonic() + run_timeout
+    while time.monotonic() < deadline and runner_thread.is_alive():
+        for jid in sorted(salt.utils.batch_state.read_active_index(opts)):
+            state = salt.utils.batch_state.read_batch_state(jid, opts)
+            if state and state.get("driver") == want_driver and not state.get("halted"):
+                return jid
         time.sleep(0.5)
     return None
 
 
 def test_batch_stop_halts_sync_batch(
+    salt_master,
     salt_cli,
     salt_run_cli,
     salt_minion,
@@ -536,11 +547,8 @@ def test_batch_stop_halts_sync_batch(
         salt_cli, *long_running_fun, batch_size="1", timeout=run_timeout
     )
     try:
-        jid = _find_active_sync_jid(salt_run_cli, run_timeout)
-        assert jid, (
-            "sync batch never registered in batch.list_active before "
-            "the local 30s window"
-        )
+        jid = _find_active_sync_jid(salt_master, runner_thread, run_timeout)
+        assert jid, "sync batch never registered in the active batch index"
 
         stop_result = salt_run_cli.run("batch.stop", jid, _timeout=run_timeout)
         assert stop_result.returncode == 0, stop_result
@@ -568,6 +576,7 @@ def test_batch_stop_halts_sync_batch(
 
 
 def test_batch_list_active_sees_sync_batch(
+    salt_master,
     salt_cli,
     salt_run_cli,
     salt_minion,
@@ -587,8 +596,20 @@ def test_batch_list_active_sees_sync_batch(
         salt_cli, *long_running_fun, batch_size="1", timeout=run_timeout
     )
     try:
-        jid = _find_active_sync_jid(salt_run_cli, run_timeout)
-        assert jid, "sync batch never appeared in batch.list_active"
+        jid = _find_active_sync_jid(salt_master, runner_thread, run_timeout)
+        assert jid, "sync batch never registered in the active batch index"
+
+        active = salt_run_cli.run(
+            "batch.list_active", "--out=json", _timeout=run_timeout
+        )
+        assert active.returncode == 0, active
+        assert isinstance(active.data, list), active
+        assert any(
+            isinstance(entry, dict)
+            and entry.get("jid") == jid
+            and entry.get("driver") == "cli"
+            for entry in active.data
+        ), active.data
     finally:
         runner_thread.join(timeout=run_timeout)
 
@@ -604,6 +625,7 @@ def test_batch_list_active_sees_sync_batch(
 
 
 def test_batch_status_returns_live_progress(
+    salt_master,
     salt_cli,
     salt_run_cli,
     salt_minion,
@@ -620,8 +642,8 @@ def test_batch_status_returns_live_progress(
         salt_cli, *long_running_fun, batch_size="1", timeout=run_timeout
     )
     try:
-        jid = _find_active_sync_jid(salt_run_cli, run_timeout)
-        assert jid, "sync batch never appeared in batch.list_active"
+        jid = _find_active_sync_jid(salt_master, runner_thread, run_timeout)
+        assert jid, "sync batch never registered in the active batch index"
 
         status_result = salt_run_cli.run(
             "batch.status", jid, "--out=json", _timeout=run_timeout
