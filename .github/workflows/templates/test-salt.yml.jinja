@@ -5,7 +5,7 @@
 <%- endif %>
   test:
     name: Test Salt
-    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test'] }}
+    if: ${{ !cancelled() && needs.build-ci-deps.result != 'skipped' && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test'] }}
     needs:
       - prepare-workflow
       - build-ci-deps
