@@ -648,6 +648,31 @@ class _ReconnectWitnessLink:
         pass
 
 
+def _run_reconnect_sweeps(scheduled, expected, timeout=5):
+    """
+    Run ``_reconnect_loop`` until it scheduled *expected* reconnects (or
+    *timeout* seconds passed), then cancel it.
+
+    A fixed sleep is not enough: if the process stalls before the loop's
+    first sweep (GC, a loaded host), the sleep ends first and the loop is
+    cancelled without having swept at all.
+    """
+
+    async def _run():
+        task = asyncio.ensure_future(link_manager._reconnect_loop({}))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while len(scheduled) < expected and loop.time() < deadline:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    asyncio.new_event_loop().run_until_complete(_run())
+
+
 def test_reconnect_loop_schedules_degraded_links(clean_state, monkeypatch):
     """The periodic sweep MUST schedule ``_connect_and_register``
     for every outbound link in DEGRADED or DISCONNECTED health, and MUST
@@ -697,17 +722,7 @@ def test_reconnect_loop_schedules_degraded_links(clean_state, monkeypatch):
 
     monkeypatch.setattr(link_manager.asyncio, "ensure_future", _fake_ensure_future)
 
-    async def _run():
-        task = asyncio.ensure_future(link_manager._reconnect_loop({}))
-        # Give the sweep one tick.
-        await asyncio.sleep(0.05)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-    asyncio.new_event_loop().run_until_complete(_run())
+    _run_reconnect_sweeps(scheduled, 2)
 
     # Exactly two scheduled reconnects: one for ``east`` (DEGRADED),
     # one for ``south`` (DISCONNECTED).  The CONNECTED and provisional-
@@ -778,16 +793,7 @@ def test_reconnect_loop_recovers_provisional_disconnected_links(
 
     monkeypatch.setattr(link_manager.asyncio, "ensure_future", _fake_ensure_future)
 
-    async def _run():
-        task = asyncio.ensure_future(link_manager._reconnect_loop({}))
-        await asyncio.sleep(0.05)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-    asyncio.new_event_loop().run_until_complete(_run())
+    _run_reconnect_sweeps(scheduled, 2)
 
     # Both the DISCONNECTED and PENDING_ACCEPT provisional links should
     # be rescheduled; the CONNECTING one must still be left alone (a
