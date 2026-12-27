@@ -50,6 +50,20 @@ changelog = command_group(
 )
 
 
+def _relative_to_any(path, parents):
+    """
+    Return ``path`` relative to the first of ``parents`` that contains it.
+
+    Raises ``ValueError`` when none of them does, like ``Path.relative_to``.
+    """
+    for parent in parents:
+        try:
+            return path.relative_to(parent)
+        except ValueError:
+            continue
+    raise ValueError(f"'{path}' is not under any of {[str(p) for p in parents]}")
+
+
 @changelog.command(
     name="pre-commit-checks",
     arguments={
@@ -66,13 +80,17 @@ def check_changelog_entries(ctx: Context, files: list[pathlib.Path]):
     tests_integration_files_path = (
         tools.utils.REPO_ROOT / "tests" / "integration" / "files"
     )
-    changelog_entries_path = tools.utils.REPO_ROOT / "changelog"
+    # Upstream Salt entries live in changelog/, SaltStack NG entries in NG-changelog/
+    changelog_entries_paths = (
+        tools.utils.REPO_ROOT / "changelog",
+        tools.utils.REPO_ROOT / "NG-changelog",
+    )
     exitcode = 0
     for entry in files:
         path = pathlib.Path(entry).resolve()
-        # Is it under changelog/
+        # Is it under changelog/ or NG-changelog/
         try:
-            path.relative_to(changelog_entries_path)
+            _relative_to_any(path, changelog_entries_paths)
             if path.name in (".keep", ".template.jinja"):
                 # This is the file we use so git doesn't delete the changelog/ directory
                 continue
@@ -130,13 +148,16 @@ def check_changelog_entries(ctx: Context, files: list[pathlib.Path]):
             continue
         # Is the changelog entry in the right path?
         try:
-            path.relative_to(changelog_entries_path)
+            _relative_to_any(path, changelog_entries_paths)
         except ValueError:
             exitcode = 1
             ctx.error(
-                "The changelog entry '{}' should be placed under '{}/', not '{}'".format(
+                "The changelog entry '{}' should be placed under {}, not '{}'".format(
                     path.name,
-                    changelog_entries_path.relative_to(tools.utils.REPO_ROOT),
+                    " or ".join(
+                        f"'{entries_path.relative_to(tools.utils.REPO_ROOT)}/'"
+                        for entries_path in changelog_entries_paths
+                    ),
                     path.relative_to(tools.utils.REPO_ROOT).parent,
                 )
             )
