@@ -8,9 +8,10 @@ name: doc-linkcheck
 # responsibility.
 
 on:
-  schedule:
-    # Every Monday at 06:00 UTC.
-    - cron: "0 6 * * 1"
+  # TEMPORARILY DISABLED: periodic builds are switched off. Uncomment to re-enable.
+  # schedule:
+  #  # Every Monday at 06:00 UTC.
+  #  - cron: "0 6 * * 1"
   workflow_dispatch: {}
 
 permissions:

@@ -6,9 +6,11 @@ name: Scheduled
 run-name: "Scheduled (branch: ${{ github.ref_name }})"
 
 on:
-  schedule:
-    # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#onschedule
-    - cron: '0 */8 * * *'  # Run every 8 hours
+  # TEMPORARILY DISABLED: periodic builds are switched off. Uncomment to re-enable.
+  # schedule:
+  #  # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#onschedule
+  #  - cron: '0 */8 * * *'  # Run every 8 hours
+  workflow_dispatch: {}
 
 env:
   COLUMNS: 190
