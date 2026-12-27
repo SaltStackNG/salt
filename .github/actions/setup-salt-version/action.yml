@@ -23,6 +23,9 @@ outputs:
   salt-version:
     value: ${{ steps.setup-salt-version.outputs.salt-version }}
     description: The Salt version written to `salt/_version.txt`
+  ng-version:
+    value: ${{ steps.setup-salt-version.outputs.ng-version }}
+    description: The SaltStack NG version matching that Salt version (e.g. 3009.0 -> 4009.0.0)
 
 
 runs:
@@ -38,4 +41,8 @@ runs:
           cd "${{ inputs.cwd }}"
         fi
         tools pkg set-salt-version ${{ inputs.validate-version == 'true' && '--validate-version' || '' }} ${{ inputs.release == 'true' && '--release' || '' }} ${{ inputs.salt-version }}
+        # SaltStack NG version for the salt version just written to salt/_version.txt.
+        # Informational only, so a missing python3/python must not fail the build.
+        NG_VERSION="$(python3 salt/version.py --ng 2>/dev/null || python salt/version.py --ng 2>/dev/null || true)"
+        echo "ng-version=${NG_VERSION}" >> "$GITHUB_OUTPUT"
         # (Removed git add to avoid dirtying the index before git am in source-tarball)

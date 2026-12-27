@@ -60,6 +60,7 @@ jobs:
     outputs:
       changed-files: ${{ steps.process-changed-files.outputs.changed-files }}
       salt-version: ${{ steps.setup-salt-version.outputs.salt-version }}
+      ng-version: ${{ steps.setup-salt-version.outputs.ng-version }}
       cache-seed: ${{ steps.set-cache-seed.outputs.cache-seed }}
       latest-release: ${{ steps.get-salt-releases.outputs.latest-release }}
       releases: ${{ steps.get-salt-releases.outputs.releases }}
@@ -276,7 +277,7 @@ jobs:
       ci-python-version: "3.14"
 
   prepare-release:
-    name: "Prepare Release: ${{ needs.prepare-workflow.outputs.salt-version }}"
+    name: "Prepare Release: ${{ needs.prepare-workflow.outputs.salt-version }} / NG ${{ needs.prepare-workflow.outputs.ng-version }}"
     runs-on:
       - ubuntu-22.04
     if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['prepare-release'] }}
