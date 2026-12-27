@@ -16,10 +16,12 @@ and the ``_locked`` helper split.
 
 import threading
 import time
+import types
 
 import pytest
 
 import salt.cache._cluster_replicator as _crep
+import salt.channel.server
 from salt.channel.server import MasterPubServerChannel
 from tests.support.mock import patch
 
@@ -51,6 +53,41 @@ def test_barrier_lock_is_plain_threading_lock_not_rlock(opts):
     assert (
         type(lock).__name__ == "lock"
     ), f"expected threading.Lock, got {type(lock).__name__}"
+
+
+def test_barrier_lock_lazy_init_is_shared_across_threads(opts):
+    """
+    The executor thread and the event-loop thread can both be the first
+    to ask for the barrier lock.  They must get the same lock, otherwise
+    neither excludes the other.  Creating the lock is slowed down to
+    widen the window between the "no lock yet" check and the assignment.
+    """
+    ch = _make_channel(opts)
+    real_lock = threading.Lock
+
+    def _slow_lock():
+        time.sleep(0.05)
+        return real_lock()
+
+    workers = 8
+    start = threading.Barrier(workers)
+    locks = []
+
+    def _get_lock():
+        start.wait()
+        locks.append(ch._ensure_cache_bank_barrier_lock())
+
+    with patch.object(
+        salt.channel.server, "threading", types.SimpleNamespace(Lock=_slow_lock)
+    ):
+        threads = [threading.Thread(target=_get_lock) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+    assert not any(thread.is_alive() for thread in threads)
+    assert len(locks) == workers
+    assert len({id(lock) for lock in locks}) == 1
 
 
 def test_check_and_enqueue_atomic_under_concurrent_release(opts):
