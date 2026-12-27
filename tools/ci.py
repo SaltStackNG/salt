@@ -718,6 +718,36 @@ def _os_test_filter(osdef, transport, chunk, arm_runner, requested_slugs):
     return True
 
 
+def _macos_enabled(ctx, gh_event, labels):
+    """
+    Decide whether the run builds and tests macOS.
+
+    macOS runners are scarce and slow to get, so the CI workflow skips macOS
+    unless asked to through the ``test:macos`` pull request label, the
+    ``macos`` input of a manual run or the ``CI_MACOS`` repository variable.
+    Every other workflow (nightly, scheduled, staging) always builds macOS,
+    the releases need its packages.
+    """
+    workflow = os.environ.get("GITHUB_WORKFLOW", "")
+    if workflow != "CI":
+        ctx.info(f"macOS enabled, the {workflow!r} workflow always builds it.")
+        return True
+    if "test:macos" in labels:
+        ctx.info("macOS enabled by the `test:macos` label.")
+        return True
+    if str((gh_event.get("inputs") or {}).get("macos", "")).lower() == "true":
+        ctx.info("macOS enabled by the `macos` workflow input.")
+        return True
+    if os.environ.get("CI_MACOS", "").strip().lower() in ("1", "true", "yes"):
+        ctx.info("macOS enabled by the `CI_MACOS` repository variable.")
+        return True
+    ctx.info(
+        "macOS disabled. Enable it with the `test:macos` label, the `macos` "
+        "workflow input or the `CI_MACOS` repository variable."
+    )
+    return False
+
+
 def _define_testrun(ctx, changed_files, labels, full):
     if not changed_files.exists():
         ctx.error(f"The '{changed_files}' file does not exist.")
@@ -970,6 +1000,11 @@ def workflow_config(
         labels,
     )
 
+    macos = _macos_enabled(ctx, gh_event, labels)
+    config["macos"] = macos
+    if not macos:
+        requested_slugs = [_ for _ in requested_slugs if "macos" not in _]
+
     ctx.info(f"{'==== requested slugs ====':^80s}")
     ctx.info(escape(pprint.pformat(requested_slugs)))
     ctx.info(f"{'==== end requested slugs ====':^80s}")
@@ -1024,7 +1059,11 @@ def workflow_config(
     config["jobs"] = jobs
 
     config["build-matrix"] = {
-        platform: _build_matrix(platform, config["linux_arm_runner"])
+        platform: (
+            _build_matrix(platform, config["linux_arm_runner"])
+            if macos or platform != "macos"
+            else []
+        )
         for platform in platforms
     }
     ctx.info(f"{'==== build matrix ====':^80s}")
@@ -1032,7 +1071,11 @@ def workflow_config(
     ctx.info(f"{'==== end build matrix ====':^80s}")
 
     config["onedir-matrix"] = {
-        platform: _onedir_build_matrix(platform, config["linux_arm_runner"])
+        platform: (
+            _onedir_build_matrix(platform, config["linux_arm_runner"])
+            if macos or platform != "macos"
+            else []
+        )
         for platform in platforms
     }
     ctx.info(f"{'==== onedir build matrix ====':^80s}")
