@@ -71,8 +71,6 @@ jobs:
     if: ${{ toJSON(fromJSON(inputs.matrix)['linux']) != '[]' }}
     runs-on:
       - ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || inputs.linux_arm_runner }}
-    env:
-      USE_S3_CACHE: 'false'
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -253,7 +251,6 @@ jobs:
     runs-on: windows-latest
     if: ${{ toJSON(fromJSON(inputs.matrix)['windows']) != '[]' }}
     env:
-      USE_S3_CACHE: 'false'
       GITHUB_WORKSPACE: 'C:\Windows\Temp\testing'
     timeout-minutes: 90
     strategy:

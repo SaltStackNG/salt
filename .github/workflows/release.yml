@@ -28,7 +28,7 @@ on:
 
 env:
   COLUMNS: 190
-  CACHE_SEED: SEED-3  # Bump the number to invalidate all caches
+  CACHE_SEED: SEED-4  # Bump the number to invalidate all caches
   RELENV_DATA: "${{ github.workspace }}/.relenv"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   RAISE_DEPRECATIONS_RUNTIME_ERRORS: "1"
@@ -61,8 +61,6 @@ jobs:
     name: Prepare Workflow Run
     runs-on:
       - ubuntu-24.04
-    env:
-      USE_S3_CACHE: 'false'
     environment: release
     needs:
       - check-requirements
@@ -132,8 +130,6 @@ jobs:
     name: Release v${{ needs.prepare-workflow.outputs.salt-version }}
     if: ${{ always() && ! failure() && ! cancelled() }}
     runs-on: ubuntu-24.04
-    env:
-      USE_S3_CACHE: 'false'
     needs:
       - prepare-workflow
     environment: release
@@ -218,8 +214,6 @@ jobs:
       - release
     environment: release
     runs-on: ubuntu-24.04
-    env:
-      USE_S3_CACHE: 'false'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
