@@ -343,14 +343,12 @@ jobs:
         shell: bash
         if: ${{ startsWith(github.event.ref, 'refs/tags') == false }}
         run: |
-          tools changelog update-deb "${{ needs.prepare-workflow.outputs.salt-version }}" --draft
           tools changelog update-deb "${{ needs.prepare-workflow.outputs.salt-version }}"
 
       - name: Update RPM changelog
         shell: bash
         if: ${{ startsWith(github.event.ref, 'refs/tags') == false }}
         run: |
-          tools changelog update-rpm "${{ needs.prepare-workflow.outputs.salt-version }}" --draft
           tools changelog update-rpm "${{ needs.prepare-workflow.outputs.salt-version }}"
 
       - name: Create Release Notes Template
@@ -461,7 +459,6 @@ jobs:
     needs:
       - prepare-workflow
       - prepare-release
-      - build-docs
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -482,19 +479,13 @@ jobs:
         with:
           salt-version: "${{ needs.prepare-workflow.outputs.salt-version }}"
 
+      # The same man pages the packages ship (built by prepare-release), so
+      # the source tarball does not have to wait for the full docs build.
       - name: Download Man Pages Artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: salt-${{ needs.prepare-workflow.outputs.salt-version }}-docs-man.tar.xz
-
-      - name: Extract and Remove Man Pages Artifact
-        shell: bash
-        run: |
-          pwd
-          mkdir -p doc/man
-          tar -xvf salt-${{ needs.prepare-workflow.outputs.salt-version }}-docs-man.tar.xz -C doc/man
-          ls -la doc/man
-          rm salt-${{ needs.prepare-workflow.outputs.salt-version }}-docs-man.tar.xz
+          name: man-pages-${{ needs.prepare-workflow.outputs.salt-version }}
+          path: doc/man/
 
       - name: Build Source Tarball
         uses: ./.github/actions/build-source-tarball
@@ -506,7 +497,6 @@ jobs:
     if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-salt-onedir'] }}
     needs:
       - prepare-workflow
-      - build-docs
       - build-source-tarball
     uses: ./.github/workflows/build-salt-onedir.yml
     with:
