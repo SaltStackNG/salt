@@ -694,9 +694,36 @@ def upload_coverage(ctx: Context, reports_path: pathlib.Path, commit_sha: str = 
     ctx.exit(0)
 
 
-def _os_test_filter(osdef, transport, chunk, arm_runner, requested_slugs):
+TEST_CHUNKS = ("unit", "functional", "integration", "scenarios")
+TEST_TRANSPORTS = ("zeromq", "tcp")
+
+
+def _parse_choices(ctx, name, value, choices):
+    """
+    Parse a comma separated selection, keeping the order of ``choices``.
+    """
+    requested = {_.strip().lower() for _ in value.split(",") if _.strip()}
+    invalid = requested.difference(choices)
+    if invalid:
+        ctx.error(
+            f"Invalid {name}: {', '.join(sorted(invalid))}. "
+            f"Valid choices: {', '.join(choices)}"
+        )
+        ctx.exit(1)
+    if not requested:
+        ctx.error(f"No {name} selected")
+        ctx.exit(1)
+    return [_ for _ in choices if _ in requested]
+
+
+def _os_test_filter(
+    osdef, transport, chunk, arm_runner, requested_slugs, explicit_tcp=False
+):
     """
     Filter out some test runs based on os, tranport and chunk to be run.
+
+    ``explicit_tcp`` lifts the tcp OS restriction when tcp was explicitly
+    requested.
     """
     if osdef.slug not in requested_slugs:
         return False
@@ -706,13 +733,18 @@ def _os_test_filter(osdef, transport, chunk, arm_runner, requested_slugs):
         return False
     if osdef.platform == "linux" and osdef.arch == "arm64" and not arm_runner:
         return False
-    if transport == "tcp" and osdef.slug not in (
-        "rockylinux-9",
-        "rockylinux-9-arm64",
-        "photonos-5",
-        "photonos-5-arm64",
-        "ubuntu-22.04",
-        "ubuntu-22.04-arm64",
+    if (
+        transport == "tcp"
+        and not explicit_tcp
+        and osdef.slug
+        not in (
+            "rockylinux-9",
+            "rockylinux-9-arm64",
+            "photonos-5",
+            "photonos-5-arm64",
+            "ubuntu-22.04",
+            "ubuntu-22.04-arm64",
+        )
     ):
         return False
     return True
@@ -926,6 +958,30 @@ def _environment_slugs(ctx, slugdef, labels):
         "skip_pkg_download_tests": {
             "help": "Skip running the Salt Package download tests",
         },
+        "test_slugs": {
+            "help": (
+                "Comma separated OS slugs to test instead of the ones the event "
+                "selects. 'all' selects every enabled OS, a disabled OS can be "
+                "requested by its slug."
+            ),
+        },
+        "chunks": {
+            "help": (
+                "Comma separated test chunks to run, all by default: "
+                + ", ".join(TEST_CHUNKS)
+            ),
+        },
+        "transports": {
+            "help": (
+                "Comma separated transports to test, all by default: "
+                + ", ".join(TEST_TRANSPORTS)
+                + ". By default tcp only runs on a few OSes, requesting it "
+                "explicitly runs it on every selected OS."
+            ),
+        },
+        "no_split": {
+            "help": "Run every test chunk as a single job instead of in groups",
+        },
         "changed_files": {
             "help": (
                 "Path to '.json' file containing the payload of changed files "
@@ -942,7 +998,23 @@ def workflow_config(
     skip_tests: bool = False,
     skip_pkg_tests: bool = False,
     skip_pkg_download_tests: bool = False,
+    test_slugs: str = "",
+    chunks: str = "",
+    transports: str = "",
+    no_split: bool = False,
 ):
+    selected_chunks = list(TEST_CHUNKS)
+    if chunks:
+        selected_chunks = _parse_choices(ctx, "chunks", chunks, TEST_CHUNKS)
+    selected_transports = list(TEST_TRANSPORTS)
+    # tcp only runs on a few OSes, unless it was explicitly asked for.
+    explicit_tcp = False
+    if transports:
+        selected_transports = _parse_choices(
+            ctx, "transports", transports, TEST_TRANSPORTS
+        )
+        explicit_tcp = "tcp" in selected_transports
+
     full = False
     gh_event_path = os.environ.get("GITHUB_EVENT_PATH") or None
     gh_event: dict[str, Any] = {}
@@ -993,6 +1065,9 @@ def workflow_config(
         slugs = os.environ.get("PR_TESTRUN_SLUGS", "")
         if not slugs:
             slugs = tools.utils.get_cicd_shared_context()["pr-testrun-slugs"]
+    if test_slugs:
+        ctx.info(f"Testing the explicitly requested slugs: {test_slugs}")
+        slugs = test_slugs
 
     requested_slugs = _environment_slugs(
         ctx,
@@ -1174,10 +1249,10 @@ def workflow_config(
     }
     if not skip_tests:
         for platform in platforms:
-            for transport in ("zeromq", "tcp"):
-                for chunk in ("unit", "functional", "integration", "scenarios"):
+            for transport in selected_transports:
+                for chunk in selected_chunks:
                     splits = _splits.get(chunk) or 1
-                    if full and splits > 1:
+                    if full and not no_split and splits > 1:
                         for split in range(1, splits + 1):
                             if platform != "linux":
                                 if platform not in test_matrix:
@@ -1199,6 +1274,7 @@ def workflow_config(
                                         chunk,
                                         config["linux_arm_runner"],
                                         requested_slugs,
+                                        explicit_tcp,
                                     )
                                 ]
                             else:
@@ -1222,6 +1298,7 @@ def workflow_config(
                                             chunk,
                                             config["linux_arm_runner"],
                                             requested_slugs,
+                                            explicit_tcp,
                                         )
                                         and _.arch == arch
                                     ]
@@ -1241,6 +1318,7 @@ def workflow_config(
                                     chunk,
                                     config["linux_arm_runner"],
                                     requested_slugs,
+                                    explicit_tcp,
                                 )
                             ]
                         else:
@@ -1259,6 +1337,7 @@ def workflow_config(
                                         chunk,
                                         config["linux_arm_runner"],
                                         requested_slugs,
+                                        explicit_tcp,
                                     )
                                     and _.arch == arch
                                 ]
