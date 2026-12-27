@@ -854,8 +854,11 @@ def onedir_dependencies(
         # target platform, so allow it through --no-binary=:all: here.
         # See zc.lockfile comment above for why it also needs an --only-binary
         # exception under the Linux --no-binary=:all: path.
+        # Cython is only a build-time code generator (nothing it compiles
+        # links against it), like cmake/ninja. Building it from source cost
+        # ~2 minutes per isolated build env, several times per onedir build.
         install_args.append(
-            "--only-binary=maturin,apache-libcloud,pymssql,cassandra-driver,hatchling,cmake,ninja,protobuf,pyyaml,zc.lockfile"
+            "--only-binary=maturin,apache-libcloud,pymssql,cassandra-driver,hatchling,cmake,ninja,protobuf,pyyaml,zc.lockfile,cython"
         )
         # CMake 4.x removed support for cmake_minimum_required(VERSION < 3.5).
         # pyzmq's bundled libzmq still declares an older floor; set the policy
