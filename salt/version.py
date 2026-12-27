@@ -1097,7 +1097,12 @@ def _parser():
     )
     parser.add_argument("--parse", help="Parse the passed string as a salt version")
     parser.add_argument(
-        "--ng", help="Return the SaltStack NG version", action="store_true"
+        "--ng",
+        help=(
+            "Return the SaltStack NG version. Combined with --parse, return the "
+            "SaltStack NG version for the passed upstream salt version"
+        ),
+        action="store_true",
     )
     # When pip installing we pass in other args to this script.
     # This allows us to catch those args but not use them
@@ -1107,7 +1112,13 @@ def _parser():
 
 if __name__ == "__main__":
     args = _parser()
-    if args.ng:
+    if args.ng and args.parse:
+        try:
+            print(ng_version_string(SaltStackVersion.parse(args.parse)))
+        except Exception as exc:  # pylint: disable=broad-except
+            print(f"Failed to parse '{args.parse}' as a salt version: {exc}")
+            sys.exit(1)
+    elif args.ng:
         print(__ng_version__)
     elif args.next_release:
         print(__saltstack_version__.next_release())
