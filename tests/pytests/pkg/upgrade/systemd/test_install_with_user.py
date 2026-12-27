@@ -134,7 +134,7 @@ def test_salt_user_ownership_preserved_on_upgrade(
     if not install_salt_systemd.upgrade:
         pytest.skip("This test requires upgrade testing, run with --upgrade")
 
-    upgrade_version = packaging.version.parse(install_salt_systemd.artifact_version)
+    upgrade_version = packaging.version.parse(install_salt_systemd.salt_version)
 
     # Verify we have a previous version installed
     ret = call_cli.run("--local", "test.version")

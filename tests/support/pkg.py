@@ -386,6 +386,14 @@ class SaltPkgInstall:
             self.stop_services()
         return version
 
+    @property
+    def salt_version(self) -> str:
+        """
+        The upstream salt version the tested artifacts report via ``test.version``
+        and ``salt --version`` (``artifact_version`` carries the NG package version).
+        """
+        return ng_to_salt_version(self.artifact_version)
+
     @artifact_version.default
     def _default_artifact_version(self):
         """

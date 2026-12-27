@@ -64,8 +64,8 @@ def test_salt_downgrade_minion(salt_call_cli, install_salt, salt_master, salt_mi
     ret = salt_call_cli.run("--local", "test.version")
     assert ret.returncode == 0
     assert pep440_public_equal(
-        str(ret.data), install_salt.artifact_version
-    ), f"pre-downgrade test.version {ret.data!r} != artifact {install_salt.artifact_version!r}"
+        str(ret.data), install_salt.salt_version
+    ), f"pre-downgrade test.version {ret.data!r} != artifact {install_salt.salt_version!r}"
 
     uninstall = salt_call_cli.run("--local", "pip.uninstall", "netaddr")
 
@@ -144,7 +144,7 @@ def test_salt_downgrade_minion(salt_call_cli, install_salt, salt_master, salt_mi
     #     ret = salt_call_cli.run("state.apply", "test")
     #     # assert ret.returncode == 0
     downgraded = packaging.version.parse(ret.stdout.strip().split()[1])
-    artifact_ver = packaging.version.parse(install_salt.artifact_version)
+    artifact_ver = packaging.version.parse(install_salt.salt_version)
     prev_ver = packaging.version.parse(install_salt.prev_version)
     if downgraded == artifact_ver:
         pytest.skip(

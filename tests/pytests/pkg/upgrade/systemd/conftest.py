@@ -397,7 +397,7 @@ def salt_systemd_setup(
     This fixture is function scoped, so it will be run for each test
     """
 
-    upgrade_version = packaging.version.parse(install_salt_systemd.artifact_version)
+    upgrade_version = packaging.version.parse(install_salt_systemd.salt_version)
     test_list = ["salt-api", "salt-minion", "salt-master"]
 
     # We should have a previous version installed, but if not then use install_previous
