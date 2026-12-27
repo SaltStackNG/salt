@@ -24,6 +24,7 @@ import salt.utils.platform
 import salt.utils.process
 import salt.utils.stringutils
 from salt.master import SMaster
+from tests.conftest import FIPS_TESTRUN
 
 pytestmark = [
     pytest.mark.skip_on_spawning_platform(
@@ -31,6 +32,10 @@ pytestmark = [
     ),
     pytest.mark.timeout_unless_on_windows(120),
 ]
+
+# FIPS mode rejects the SHA1 based algorithms.
+ENC_ALGO = salt.crypt.OAEP_SHA224 if FIPS_TESTRUN else salt.crypt.OAEP_SHA1
+SIG_ALGO = salt.crypt.PKCS1v15_SHA224 if FIPS_TESTRUN else salt.crypt.PKCS1v15_SHA1
 
 
 @pytest.fixture
@@ -156,8 +161,8 @@ def functional_minion_opts(auth_pki_dir, functional_master_opts, channel_minion_
         "__role": "minion",
         "transport": "zeromq",
         "keysize": 4096,
-        "encryption_algorithm": salt.crypt.OAEP_SHA1,
-        "signing_algorithm": salt.crypt.PKCS1v15_SHA1,
+        "encryption_algorithm": ENC_ALGO,
+        "signing_algorithm": SIG_ALGO,
         "master_port": 44506,
         "master_ip": "127.0.0.1",
     }
@@ -217,8 +222,8 @@ async def test_replay_attack_via_version_downgrade(
             "cmd": "_auth",
             "id": channel_minion_id,
             "pub": pub_key,
-            "enc_algo": salt.crypt.OAEP_SHA1,
-            "sig_algo": salt.crypt.PKCS1v15_SHA1,
+            "enc_algo": ENC_ALGO,
+            "sig_algo": SIG_ALGO,
         }
 
         # Add nonce for version 2+
