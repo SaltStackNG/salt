@@ -15,6 +15,9 @@ def test_minion_authenticates_without_worker_pools(salt_factories):
             "client_event_port": 0,
             "auto_accept": True,
             "fips_mode": FIPS_TESTRUN,
+            "publish_signing_algorithm": (
+                "PKCS1v15-SHA224" if FIPS_TESTRUN else "PKCS1v15-SHA1"
+            ),
         },
     )
     minion = master.salt_minion_daemon(
