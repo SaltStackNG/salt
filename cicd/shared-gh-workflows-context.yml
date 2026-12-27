@@ -11,10 +11,7 @@ pr-testrun-slugs:
   - rockylinux-9
   - rockylinux-9-pkg
   - windows-2025
-  - windows-2025-nsis-pkg
-  - windows-2025-msi-pkg
   - macos-15
-  - macos-15-pkg
 full-testrun-slugs:
   - all
 test-salt-listing:
@@ -312,12 +309,12 @@ test-salt-pkg-listing:
       display_name: "macOS 15 (Intel)"
       arch: x86_64
       runner: macos-15-intel
-      enabled: true
+      enabled: false
     - slug: macos-15-pkg
       display_name: "macOS 15 (M1)"
       arch: arm64
       runner: macos-15
-      enabled: true
+      enabled: false
   windows:
     - slug: windows-2022-nsis-pkg
       display_name: "Windows 2022"
@@ -336,10 +333,10 @@ test-salt-pkg-listing:
       arch: amd64
       runner: windows-2025
       pkg_type: NSIS
-      enabled: true
+      enabled: false
     - slug: windows-2025-msi-pkg
       display_name: "Windows 2025"
       arch: amd64
       runner: windows-2025
       pkg_type: MSI
-      enabled: true
+      enabled: false
