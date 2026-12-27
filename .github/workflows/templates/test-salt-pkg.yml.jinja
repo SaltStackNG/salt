@@ -1,7 +1,7 @@
   <%- set job_name = "test-packages" %>
   <{ job_name }>:
     name: Test Package
-    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test-pkg'] }}
+    if: ${{ !cancelled() && needs.build-pkgs-onedir.result != 'skipped' && needs.build-ci-deps.result != 'skipped' && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test-pkg'] }}
     needs:
       - prepare-workflow
       - build-pkgs-onedir

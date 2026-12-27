@@ -502,7 +502,7 @@ jobs:
       sign-windows-packages: false
   build-ci-deps:
     name: CI Deps
-    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-deps-ci'] }}
+    if: ${{ !cancelled() && needs.build-salt-onedir.result != 'skipped' && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-deps-ci'] }}
     needs:
       - prepare-workflow
       - build-salt-onedir
@@ -520,7 +520,7 @@ jobs:
       raise-deprecations-runtime-errors: "1"
   test-packages:
     name: Test Package
-    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test-pkg'] }}
+    if: ${{ !cancelled() && needs.build-pkgs-onedir.result != 'skipped' && needs.build-ci-deps.result != 'skipped' && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test-pkg'] }}
     needs:
       - prepare-workflow
       - build-pkgs-onedir
@@ -539,7 +539,7 @@ jobs:
       raise-deprecations-runtime-errors: "1"
   test:
     name: Test Salt
-    if: ${{ fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test'] }}
+    if: ${{ !cancelled() && needs.build-ci-deps.result != 'skipped' && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['test'] }}
     needs:
       - prepare-workflow
       - build-ci-deps
