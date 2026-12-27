@@ -775,11 +775,69 @@ __version__ = __saltstack_version__.string
 # <---- Common version related attributes - NO NEED TO CHANGE --------------------------------------------------------
 
 
+# ----- SaltStack NG version information ---------------------------------------------------------------------------->
+#
+#   Salt's own version (``__version__`` / ``__version_info__``) stays identical to the upstream release SaltStack NG is
+#   based on, so deprecation deadlines (``warn_until``), codenames, grains and third-party version checks keep
+#   working unchanged.
+#
+#   SaltStack NG is identified by a separate version: ``UPSTREAM_MAJOR+1000.UPSTREAM_MINOR.NG_REVISION``, e.g.
+#   upstream 3008.8 -> 4008.8.0, 4008.8.1, ...; upstream 3009.0 -> 4009.0.0.
+#
+#   Bump ``NG_REVISION`` for every SaltStack NG release on the same upstream base and reset it to ``0`` when a new
+#   upstream release is merged in.
+#
+NG_MAJOR_OFFSET = 1000
+NG_REVISION = 0
+
+
+def ng_version_info(saltstack_version, revision=NG_REVISION):
+    """
+    Return the SaltStack NG version as a ``(major, minor, revision)`` tuple
+    for the given upstream :class:`SaltStackVersion`.
+    """
+    if not saltstack_version.new_version(saltstack_version.major):
+        raise ValueError(
+            f"SaltStack NG versions require an upstream version >= 3000, "
+            f"got '{saltstack_version}'"
+        )
+    return (
+        saltstack_version.major + NG_MAJOR_OFFSET,
+        saltstack_version.minor or 0,
+        int(revision),
+    )
+
+
+def ng_version_string(saltstack_version, revision=NG_REVISION):
+    """
+    Return the SaltStack NG version string for the given upstream
+    :class:`SaltStackVersion`, keeping its pre-release and git suffixes,
+    e.g. ``3009.0rc1+12.gabcdef0`` -> ``4009.0.0rc1+12.gabcdef0``.
+    """
+    version_string = ".".join(
+        str(part) for part in ng_version_info(saltstack_version, revision)
+    )
+    if saltstack_version.pre_type:
+        version_string += f"{saltstack_version.pre_type}{saltstack_version.pre_num}"
+    if saltstack_version.noc is not None and saltstack_version.sha:
+        noc = saltstack_version.noc
+        if noc < 0:
+            noc = "0na"
+        version_string += f"+{noc}.{saltstack_version.sha}"
+    return version_string
+
+
+__ng_version_info__ = ng_version_info(__saltstack_version__)
+__ng_version__ = ng_version_string(__saltstack_version__)
+# <---- SaltStack NG version information -----------------------------------------------------------------------------
+
+
 def salt_information():
     """
     Report version of salt.
     """
     yield "Salt", __version__
+    yield "SaltStack NG", __ng_version__
 
 
 def package_information():
@@ -1038,6 +1096,9 @@ def _parser():
         "--next-release", help="Return the next release", action="store_true"
     )
     parser.add_argument("--parse", help="Parse the passed string as a salt version")
+    parser.add_argument(
+        "--ng", help="Return the SaltStack NG version", action="store_true"
+    )
     # When pip installing we pass in other args to this script.
     # This allows us to catch those args but not use them
     parser.add_argument("unknown", nargs=argparse.REMAINDER)
@@ -1046,7 +1107,9 @@ def _parser():
 
 if __name__ == "__main__":
     args = _parser()
-    if args.next_release:
+    if args.ng:
+        print(__ng_version__)
+    elif args.next_release:
         print(__saltstack_version__.next_release())
     elif args.parse:
         try:

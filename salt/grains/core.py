@@ -3310,6 +3310,28 @@ def saltversioninfo():
     return {"saltversioninfo": list(__version_info__)}
 
 
+def ngversion():
+    """
+    Return the SaltStack NG version
+    """
+    # Provides:
+    #   ngversion
+    from salt.version import __ng_version__
+
+    return {"ngversion": __ng_version__}
+
+
+def ngversioninfo():
+    """
+    Return the SaltStack NG version_info
+    """
+    # Provides:
+    #   ngversioninfo
+    from salt.version import __ng_version_info__
+
+    return {"ngversioninfo": list(__ng_version_info__)}
+
+
 def _hw_data(osdata):
     """
     Get system specific hardware data from dmidecode

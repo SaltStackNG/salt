@@ -126,7 +126,9 @@ class CustomOption(optparse.Option):
 
 
 class OptionParser(optparse.OptionParser):
-    VERSION = version.__saltstack_version__.formatted_version
+    VERSION = "{} / SaltStack NG {}".format(
+        version.__saltstack_version__.formatted_version, version.__ng_version__
+    )
 
     usage = "%prog [options]"
 
