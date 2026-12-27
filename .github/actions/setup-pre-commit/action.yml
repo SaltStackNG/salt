@@ -22,6 +22,22 @@ runs:
       run: |
         pip install pre-commit==${{ inputs.version }}
 
+    - name: Get Pre-Commit Cache Key
+      id: pre-commit-cache-key
+      shell: bash
+      run: |
+        # Hook environments are virtualenvs tied to the interpreter they were
+        # created with, so the exact Python build is part of the key.
+        PY_HASH=$(python3 -VV | sha256sum | cut -d ' ' -f 1)
+        CONFIG_HASH=$(python3 .github/scripts/hash-files.py '.pre-commit-config.yaml')
+        echo "key=${{ inputs.cache-seed }}|${{ runner.os }}|${{ runner.arch }}|pre-commit|${{ inputs.version }}|${PY_HASH}|${CONFIG_HASH}" | tee -a "$GITHUB_OUTPUT"
+
+    - name: Cache Pre-Commit Hook Environments
+      uses: ./.github/actions/cache
+      with:
+        path: ~/.cache/pre-commit
+        key: ${{ steps.pre-commit-cache-key.outputs.key }}
+
     - name: Install Pre-Commit Hooks
       shell: bash
       run: |
