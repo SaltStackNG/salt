@@ -59,6 +59,25 @@ def pep440_public_equal(reported: str, expected: str) -> bool:
     return _pub(pr) == _pub(pe)
 
 
+NG_VERSION_RE = re.compile(r"^(?P<major>4\d{3})\.(?P<minor>\d+)\.\d+(?P<suffix>.*)$")
+
+
+def ng_to_salt_version(version: str) -> str:
+    """
+    Map a SaltStack NG package version to the upstream salt version it reports.
+
+    SaltStack NG packages are versioned ``UPSTREAM_MAJOR+1000.UPSTREAM_MINOR.NG_REVISION``
+    while ``salt --version`` keeps reporting the upstream version, e.g.
+    ``4009.0.1`` -> ``3009.0`` and ``4009.0.0rc1+12.gabc`` -> ``3009.0rc1+12.gabc``.
+    Other versions are returned unchanged.
+    """
+    match = NG_VERSION_RE.match(version or "")
+    if not match:
+        return version
+    major = int(match.group("major")) - 1000
+    return f"{major}.{match.group('minor')}{match.group('suffix')}"
+
+
 def pep440_version_to_rpm_nevra_version(version: str) -> str:
     """
     Map a PEP440-style version string to the RPM ``Version`` field spelling.
@@ -346,7 +365,8 @@ class SaltPkgInstall:
         The version to be installed at the start
         """
         if not self.upgrade and not self.use_prev_version:
-            version = self.artifact_version
+            # SaltStack NG packages carry the NG version, salt reports upstream
+            version = ng_to_salt_version(self.artifact_version)
         else:
             if self.prev_version is None:
                 raise ValueError(
