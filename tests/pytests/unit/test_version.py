@@ -628,3 +628,75 @@ def test_patch_version_parsing(version_string, patch, version_str, codename):
 def test_patch_version_ordering(higher, lower):
     assert SaltStackVersion.parse(higher) > SaltStackVersion.parse(lower)
     assert SaltStackVersion.parse(lower) < SaltStackVersion.parse(higher)
+
+
+@pytest.mark.parametrize(
+    "version_string,revision,ng_string,ng_info",
+    [
+        ("3008.8", 0, "4008.8.0", (4008, 8, 0)),
+        ("3008.8", 1, "4008.8.1", (4008, 8, 1)),
+        ("3008.8", 2, "4008.8.2", (4008, 8, 2)),
+        ("3009.0", 0, "4009.0.0", (4009, 0, 0)),
+        ("3009.0", 1, "4009.0.1", (4009, 0, 1)),
+        ("3009.1", 0, "4009.1.0", (4009, 1, 0)),
+        ("3010.0", 0, "4010.0.0", (4010, 0, 0)),
+        ("3009", 0, "4009.0.0", (4009, 0, 0)),
+        ("3008.3-1", 0, "4008.3.0", (4008, 3, 0)),
+        ("3009.0rc1", 0, "4009.0.0rc1", (4009, 0, 0)),
+        ("v3009.0-12-gabcdef0", 0, "4009.0.0+12.gabcdef0", (4009, 0, 0)),
+    ],
+)
+def test_ng_version(version_string, revision, ng_string, ng_info):
+    """
+    SaltStack NG version is UPSTREAM_MAJOR+1000.UPSTREAM_MINOR.NG_REVISION
+    """
+    upstream = SaltStackVersion.parse(version_string)
+    assert salt.version.ng_version_info(upstream, revision) == ng_info
+    assert salt.version.ng_version_string(upstream, revision) == ng_string
+
+
+def test_ng_version_unknown_noc():
+    upstream = SaltStackVersion(3009, 0, noc=-1, sha="gabcdef0")
+    assert salt.version.ng_version_string(upstream, 0) == "4009.0.0+0na.gabcdef0"
+
+
+@pytest.mark.parametrize("version_string", ["2019.2.0", "0.17.5"])
+def test_ng_version_requires_new_versioning(version_string):
+    with pytest.raises(ValueError):
+        salt.version.ng_version_info(SaltStackVersion.parse(version_string))
+
+
+def test_ng_version_ordering():
+    """
+    Package managers must see every SaltStack NG release as newer than the
+    upstream release it is based on and than previous NG releases.
+    """
+    from salt.utils.versions import Version
+
+    ordered = ["3008.8", "3009.1", "4008.8.0", "4008.8.1", "4008.8.2", "4009.0.0"]
+    assert sorted(ordered, key=Version) == ordered
+    upstream = SaltStackVersion.parse("3008.8")
+    assert Version(salt.version.ng_version_string(upstream, 1)) > Version(
+        salt.version.ng_version_string(upstream, 0)
+    )
+
+
+def test_ng_version_module_attributes():
+    """
+    Salt's own version stays the upstream one, only the NG version is shifted.
+    """
+    assert salt.version.__ng_version_info__ == (
+        salt.version.__saltstack_version__.major + salt.version.NG_MAJOR_OFFSET,
+        salt.version.__saltstack_version__.minor or 0,
+        salt.version.NG_REVISION,
+    )
+    assert salt.version.__version_info__[0] < 4000
+    assert salt.version.__ng_version__ == salt.version.ng_version_string(
+        salt.version.__saltstack_version__
+    )
+
+
+def test_salt_information_includes_ng_version():
+    info = dict(salt.version.salt_information())
+    assert info["Salt"] == salt.version.__version__
+    assert info["SaltStack NG"] == salt.version.__ng_version__

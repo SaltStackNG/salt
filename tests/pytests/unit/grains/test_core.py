@@ -33,6 +33,7 @@ import salt.utils.files
 import salt.utils.network
 import salt.utils.path
 import salt.utils.platform
+import salt.version
 from salt._compat import ipaddress
 from tests.support.mock import MagicMock, Mock, mock_open, patch
 
@@ -3506,6 +3507,25 @@ def test_saltversion():
     info = ret["saltversion"]
     assert isinstance(ret, dict)
     assert isinstance(info, str)
+
+
+def test_ngversion():
+    """
+    test ngversion core grain.
+    """
+    ret = core.ngversion()
+    assert ret == {"ngversion": salt.version.__ng_version__}
+
+
+def test_ngversioninfo():
+    """
+    test ngversioninfo core grain.
+    """
+    ret = core.ngversioninfo()
+    info = ret["ngversioninfo"]
+    assert len(info) == 3
+    assert all(isinstance(x, int) for x in info)
+    assert info == list(salt.version.__ng_version_info__)
 
 
 def test_path():
