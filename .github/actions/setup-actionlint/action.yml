@@ -25,8 +25,24 @@ runs:
       shell: bash
       run: |
         if ! command -v actionlint; then
-          bash <(curl https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) ${{ inputs.version }}
-          mv ./actionlint /usr/local/bin/actionlint
+          # Download the pinned release directly and verify it against the
+          # release checksums instead of piping an installer script from the
+          # upstream main branch into bash.
+          case "${{ runner.arch }}" in
+            X64) ARCH=amd64 ;;
+            ARM64) ARCH=arm64 ;;
+            *) echo "Unsupported runner arch ${{ runner.arch }}" >&2; exit 1 ;;
+          esac
+          VERSION="${{ inputs.version }}"
+          TARBALL="actionlint_${VERSION}_linux_${ARCH}.tar.gz"
+          BASE_URL="https://github.com/rhysd/actionlint/releases/download/v${VERSION}"
+          TMPDIR="$(mktemp -d)"
+          curl -fsSL --retry 5 --retry-all-errors -o "${TMPDIR}/${TARBALL}" "${BASE_URL}/${TARBALL}"
+          curl -fsSL --retry 5 --retry-all-errors -o "${TMPDIR}/checksums.txt" "${BASE_URL}/actionlint_${VERSION}_checksums.txt"
+          (cd "${TMPDIR}" && grep " ${TARBALL}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "${TMPDIR}/${TARBALL}" -C "${TMPDIR}" actionlint
+          mv "${TMPDIR}/actionlint" /usr/local/bin/actionlint
+          rm -rf "${TMPDIR}"
         fi
     - name: Show actionlint Version
       shell: bash
