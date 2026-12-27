@@ -1,10 +1,122 @@
+# bash completion for salt, salt-call, salt-cp, salt-key, salt-run, salt-ssh,
+# spm and the salt daemons, shared by the Debian and RPM packages.
+#
 # TODO: solve somehow completion for  salt -G pythonversion:[tab]
 #       (not sure what to do with lists)
-# TODO: --range[tab] --   how?
-# TODO: --compound[tab] -- how?
-# TODO: use history to extract some words, esp. if ${cur} is empty
-# TODO: TEST EVERYTHING a lot
+# TODO: complete pillar (-I, -J), range (-R) and ipcidr (-S) targets
+# TODO: complete the functions after the salt-ssh target
 # TODO: is it ok to use '--timeout 2' ?
+
+
+# Options of every command: each option string of salt/utils/parsers.py,
+# followed by "=" when it takes a value. Generated from the parsers and
+# kept in sync by tests/pytests/unit/pkg/test_bash_completion.py.
+# bash-completion sources this file inside a function, hence -g.
+declare -gA _salt_opts=(
+    [salt]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= --module-executors= --executor-opts= -t --timeout=
+        --args-stdin --hard-crash --no-parse= -s --static -p --progress
+        --failhard --async --subset= -v --verbose --hide-timeout --show-jid
+        -b --batch= --batch-size= --batch-wait= --batch-safe-limit=
+        --batch-safe-size= --return= --return_config= --return_kwargs= -d
+        --doc --documentation --args-separator= --summary --metadata=
+        --start-event --output-diff --config-dump --preview-target
+        --profile= -H --hosts -E --pcre -L --list -G --grain -P --grain-pcre
+        -N --nodegroup -R --range -C --compound -I --pillar -J --pillar-pcre
+        -S --ipcidr --delimiter= -a --auth= --eauth= --external-auth= -T
+        --make-token --username= --password= --out= --output= --out-indent=
+        --output-indent= --out-file= --output-file= --out-file-append
+        --output-file-append --no-color --no-colour --force-color
+        --force-colour --state-output= --state_output= --state-verbose=
+        --state_verbose= -l --log-level= --log-file= --log-file-level="
+    [salt-call]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= --proxyid= --module-executors= --executor-opts=
+        --cachedir= --args-stdin --hard-crash --no-parse= -g --grains -m
+        --module-dirs= -d --doc --documentation --master= --return= --local
+        --file-root= --pillar-root= --states-dir= --retcode-passthrough
+        --metadata --set-metadata= --id= --skip-grains
+        --refresh-grains-cache --no-return-event -t --timeout= --output-diff
+        --priv= -r --resources --tgt= --tgt-type= --out= --output=
+        --out-indent= --output-indent= --out-file= --output-file=
+        --out-file-append --output-file-append --no-color --no-colour
+        --force-color --force-colour --state-output= --state_output=
+        --state-verbose= --state_verbose= --profiling-path=
+        --enable-profiling -l --log-level= --log-file= --log-file-level="
+    [salt-cp]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -t --timeout= --hard-crash -H --hosts -E --pcre -L
+        --list -G --grain -P --grain-pcre -N --nodegroup -R --range
+        --delimiter= --out= --output= --out-indent= --output-indent=
+        --out-file= --output-file= --out-file-append --output-file-append
+        --no-color --no-colour --force-color --force-colour --state-output=
+        --state_output= --state-verbose= --state_verbose= -C --chunked -n
+        --no-compression -l --log-level= --log-file= --log-file-level="
+    [salt-key]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -u --user= --hard-crash -q --quiet -y --yes
+        --rotate-aes-key= --preserve-minions= --profile= --auth= --eauth=
+        --external-auth= -T --make-token --username= --password= --out=
+        --output= --out-indent= --output-indent= --out-file= --output-file=
+        --out-file-append --output-file-append --no-color --no-colour
+        --force-color --force-colour --state-output= --state_output=
+        --state-verbose= --state_verbose= -l --list= -L --list-all -a
+        --accept= -A --accept-all -r --reject= -R --reject-all --include-all
+        --include-accepted --include-rejected --include-denied -p --print=
+        -P --print-all -d --delete= -D --delete-all -f --finger= -F
+        --finger-all --master --kind= --list-clients= --accept-client=
+        --reject-client= --print-client= --delete-client= --finger-client=
+        --gen-keys= --gen-keys-dir= --keysize= --gen-signature --priv=
+        --signature-path= --pub= --auto-create --log-level= --log-file=
+        --log-file-level="
+    [salt-run]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -t --timeout= --args-stdin --jid= --hard-crash
+        --no-parse= -d --doc --documentation --async --skip-grains
+        --profile= -a --auth= --eauth= --external-auth= -T --make-token
+        --username= --password= --out= --output= --out-indent=
+        --output-indent= --out-file= --output-file= --out-file-append
+        --output-file-append --no-color --no-colour --force-color
+        --force-colour --state-output= --state_output= --state-verbose=
+        --state_verbose= --profiling-path= --enable-profiling --quiet -l
+        --log-level= --log-file= --log-file-level="
+    [salt-ssh]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= --jid= --hard-crash --no-parse= -r --raw --raw-shell
+        --roster= --roster-file= --refresh --refresh-cache --max-procs=
+        --extra-filerefs= --min-extra-modules= --thin-extra-modules=
+        --thin-exclude-saltexts -v --verbose -s --static -w --wipe -W
+        --rand-thin-dir -t --regen-thin --thin --relenv --python2-bin=
+        --python3-bin= --pre-flight -H --hosts -E --pcre -L --list -G
+        --grain -P --grain-pcre -N --nodegroup -R --range --delimiter=
+        --out= --output= --out-indent= --output-indent= --out-file=
+        --output-file= --out-file-append --output-file-append --no-color
+        --no-colour --force-color --force-colour --state-output=
+        --state_output= --state-verbose= --state_verbose=
+        --remote-port-forwards= --disable-keepalive --keepalive-interval=
+        --keepalive-count-max= --ssh-option= --priv= --priv-passwd= -i
+        --ignore-host-keys --no-host-keys --user= --passwd= --askpass
+        --key-deploy --identities-only --sudo --update-roster --scan-ports=
+        --scan-timeout= -l --log-level= --log-file= --log-file-level="
+    [salt-master]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -u --user= -d --daemon --pid-file= --disable-keepalive
+        -l --log-level= --log-file= --log-file-level="
+    [salt-minion]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -u --user= -d --daemon --pid-file= --disable-keepalive
+        -l --log-level= --log-file= --log-file-level="
+    [salt-syndic]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -u --user= -d --daemon --pid-file= --disable-keepalive
+        -l --log-level= --log-file= --log-file-level="
+    [salt-proxy]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= --proxyid= -u --user= -d --daemon --pid-file=
+        --disable-keepalive -l --log-level= --log-file= --log-file-level="
+    [salt-api]="--version -V --versions-report -h --help -c --config-dir= -d
+        --daemon --pid-file= --disable-keepalive -l --log-level= --log-file=
+        --log-file-level="
+    [spm]="--version -V --versions-report -h --help --saltfile= -c
+        --config-dir= -y --assume-yes -f --force -v --verbose -l
+        --log-level= --log-file= --log-file-level="
+)
+
+_salt_outputters="highstate json key nested no_return pprint progress raw table txt yaml"
+_salt_log_levels="all garbage trace debug profile info warning error critical quiet"
+_salt_state_outputs="full terse mixed changes filter full_id terse_id mixed_id changes_id filter_id"
+_salt_tgt_types="glob pcre list grain grain_pcre pillar pillar_pcre nodegroup range compound ipcidr"
 
 
 # Print the value of the last of the given options before the word being
@@ -25,12 +137,102 @@ _salt_opt_value(){
 }
 
 # Set _salt_cdir and _salt_c_args from -c/--config-dir on the command line,
-# so that the salt, salt-call and salt-key queries use the same config.
-# The caller declares both as local.
+# so that the salt, salt-call, salt-key and salt-run queries use the same
+# config. The caller declares both as local.
 _salt_init_config(){
     _salt_cdir="$(_salt_opt_value -c --config-dir)"
     _salt_c_args=()
     [ -n "${_salt_cdir}" ] && _salt_c_args=(-c "${_salt_cdir}")
+}
+
+# Set cur and prev for the word being completed. "--opt=<Tab>" reaches us
+# as "--opt" "=": readline keeps the "=" and completes what follows it, so
+# complete an empty word after "--opt".
+_salt_init_words(){
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
+        cur=""
+    elif [ "${prev}" = "=" ] && [[ "${COMP_WORDS[COMP_CWORD-2]}" == --* ]]; then
+        prev="${COMP_WORDS[COMP_CWORD-2]}"
+    fi
+}
+
+# Print the positional arguments of command $1 before the word being
+# completed, one per line: the words that are neither options nor option
+# values. Words bash split at ":", "@" or "=" are joined again first, so
+# that the "os:Ubuntu" target counts once.
+_salt_positionals(){
+    local cmd="$1" line="${COMP_LINE:0:COMP_POINT}" pos=0 i w lead rest
+    local short="" skip=0
+    local -a words=()
+    local -A takes=()
+
+    # a short option takes a value when the long one after it in the
+    # option list does ("-c --config-dir=")
+    for w in ${_salt_opts[${cmd}]}; do
+        if [[ "${w}" == --*= ]]; then
+            takes["${w%=}"]=1
+            [ -n "${short}" ] && takes["${short}"]=1
+        fi
+        if [[ "${w}" == --* ]]; then
+            [[ "${w}" == --*= ]] || short=""
+        else
+            short="${w}"
+        fi
+    done
+
+    for ((i=0; i<=COMP_CWORD; i++)); do
+        w="${COMP_WORDS[i]}"
+        rest="${line:pos}"
+        lead="${rest%%"${w}"*}"
+        pos=$((pos + ${#lead} + ${#w}))
+        if [ ${i} -eq ${COMP_CWORD} ]; then
+            # the word being completed may continue the previous one; an
+            # empty word follows a blank
+            [ ${i} -gt 0 ] && [ -n "${w}" ] && [ -z "${lead}" ] && unset 'words[-1]'
+            break
+        fi
+        if [ ${i} -gt 0 ] && [ -z "${lead}" ]; then
+            words[-1]+="${w}"
+        else
+            words+=("${w}")
+        fi
+    done
+
+    for w in "${words[@]:1}"; do
+        if [ ${skip} -eq 1 ]; then
+            skip=0
+            continue
+        fi
+        case "${w}" in
+            --*=*) ;;
+            -?*) [ -n "${takes[${w}]}" ] && skip=1 ;;
+            *) printf '%s\n' "${w}" ;;
+        esac
+    done
+}
+
+# Print the targeting type selected by the options on the command line.
+# $1 = command: salt-cp uses -C for --chunked, not --compound.
+_salt_target_type(){
+    local i type=glob
+    for ((i=1; i<COMP_CWORD; i++)); do
+        case "${COMP_WORDS[i]}" in
+            -E|--pcre) type=pcre ;;
+            -L|--list) type=list ;;
+            -G|--grain) type=grain ;;
+            -P|--grain-pcre) type=grain_pcre ;;
+            -N|--nodegroup) type=nodegroup ;;
+            -R|--range) type=range ;;
+            -I|--pillar) type=pillar ;;
+            -J|--pillar-pcre) type=pillar_pcre ;;
+            -S|--ipcidr) type=ipcidr ;;
+            -C|--compound)
+                [[ " ${_salt_opts[$1]} " == *" --compound "* ]] && type=compound ;;
+        esac
+    done
+    printf '%s' "${type}"
 }
 
 # Add the lines of stdin that start with $1 to COMPREPLY, each prefixed
@@ -49,6 +251,59 @@ _salt_nospace(){
     if [ ${#COMPREPLY[@]} -eq 1 ] && [[ "${COMPREPLY[0]}" == *[.:=] ]]; then
         compopt -o nospace 2>/dev/null
     fi
+    return 0
+}
+
+# Complete the options of command $1.
+_salt_complete_options(){
+    COMPREPLY=($(compgen -W "${_salt_opts[$1]}" -- "${cur}"))
+    _salt_nospace
+}
+
+# Complete the value of option $1 when it is one every command treats the
+# same way. Return 1 for any other option.
+_salt_complete_value(){
+    case "$1" in
+        -c|--config-dir|-m|--module-dirs|--gen-keys-dir|--cachedir|\
+        --file-root|--pillar-root|--states-dir|--profiling-path)
+            COMPREPLY=($(compgen -d -- "${cur}"))
+            ;;
+        --saltfile|--log-file|--out-file|--output-file|--pid-file|\
+        --key-logfile|--priv|--pub|--signature-path|--roster-file)
+            COMPREPLY=($(compgen -f -- "${cur}"))
+            ;;
+        --out|--output)
+            COMPREPLY=($(compgen -W "${_salt_outputters}" -- "${cur}"))
+            ;;
+        --state-output|--state_output)
+            COMPREPLY=($(compgen -W "${_salt_state_outputs}" -- "${cur}"))
+            ;;
+        --state-verbose|--state_verbose)
+            COMPREPLY=($(compgen -W "True False" -- "${cur}"))
+            ;;
+        -l|--log-level|--log-file-level)
+            COMPREPLY=($(compgen -W "${_salt_log_levels}" -- "${cur}"))
+            ;;
+        -u|--user)
+            COMPREPLY=($(compgen -u -- "${cur}"))
+            ;;
+        -t|--timeout)
+            # those numbers are just a hint
+            COMPREPLY=($(compgen -W "1 2 3 4 5 10 15 20 30 60 90 120 180 300" -- "${cur}"))
+            ;;
+        -b|--batch|--batch-size)
+            COMPREPLY=($(compgen -W "1 2 3 4 5 10 20 50 100 10% 25% 50%" -- "${cur}"))
+            ;;
+        --keysize)
+            COMPREPLY=($(compgen -W "2048 3072 4096 6144 8192" -- "${cur}"))
+            ;;
+        --tgt-type)
+            COMPREPLY=($(compgen -W "${_salt_tgt_types}" -- "${cur}"))
+            ;;
+        *)
+            return 1
+            ;;
+    esac
     return 0
 }
 
@@ -163,24 +418,38 @@ print("\n".join(sorted(str(name) for name in (opts.get("nodegroups") or {}))))
 ' "${_salt_cdir:-/etc/salt}"
 }
 
+# $1 = "local" (salt-call), "remote" (salt) or "runner" (salt-run)
 _salt_list_functions(){
     # salt-call: get all functions on this minion
     # salt: get all functions on all minions
+    # salt-run: load the runners of the master config
     # sed: remove all array overhead and convert to newline separated list
     # sort: chop out doubled entries, so overhead is minimal later during actual completion
-    if [ "$1" = 'local' ] ; then
-        salt-call "${_salt_c_args[@]}" --log-level=quiet --out=txt -- sys.list_functions
-    else
-        salt "${_salt_c_args[@]}" '*' --timeout 2 --hide-timeout --log-level=quiet --out=txt -- sys.list_functions
-    fi | sed "s/^.*\[//;s/[],']//g;s/ /\n/g" | sed '/^$/d' | sort -u
+    case "$1" in
+        local)
+            salt-call "${_salt_c_args[@]}" --log-level=quiet --out=txt -- sys.list_functions \
+              | sed "s/^.*\[//;s/[],']//g;s/ /\n/g"
+            ;;
+        remote)
+            salt "${_salt_c_args[@]}" '*' --timeout 2 --hide-timeout --log-level=quiet --out=txt -- sys.list_functions \
+              | sed "s/^.*\[//;s/[],']//g;s/ /\n/g"
+            ;;
+        runner)
+            _salt_py_query salt-run runner-functions '
+import salt.config, salt.loader
+opts = salt.config.master_config(sys.argv[1] + "/master")
+print("\n".join(sorted(salt.loader.runner(opts))))
+' "${_salt_cdir:-/etc/salt}"
+            ;;
+    esac | sed '/^$/d' | sort -u
 }
 
 # Function names matching ${cur}, each cut after the next dot so that
-# "st" completes to "state." first. $1 = "local" (salt-call) or "remote".
+# "st" completes to "state." first. $1 = "local", "remote" or "runner".
 _salt_get_coms() {
     local cache cache_timeout tmp
-    # SALT_COMP_CACHE_FUNCTIONS is a path prefix; local and remote lists
-    # must not share a file
+    # SALT_COMP_CACHE_FUNCTIONS is a path prefix; the lists must not
+    # share a file
     if [ -n "${SALT_COMP_CACHE_FUNCTIONS}" ]; then
         cache="${SALT_COMP_CACHE_FUNCTIONS}-${1}"
     else
@@ -214,245 +483,173 @@ _salt_get_coms() {
     }' "${cache}" | sort -u
 }
 
-_salt(){
-
-    local cur prev opts _salt_coms pprev ppprev _salt_cdir
-    local -a _salt_c_args
-    COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    if [ ${COMP_CWORD} -gt 2 ]; then
-        pprev="${COMP_WORDS[COMP_CWORD-2]}"
-    fi
-    if [ ${COMP_CWORD} -gt 3 ]; then
-        ppprev="${COMP_WORDS[COMP_CWORD-3]}"
-    fi
-    _salt_init_config
-
-    opts="-h --help -d --doc --documentation --version --versions-report -c \
-          --config-dir= -v --verbose -t --timeout= -s --static -b --batch= \
-          --batch-size= -E --pcre -L --list -G --grain --grain-pcre -N \
-          --nodegroup -R --range -C --compound -I --pillar \
-          --return= -a --auth= --eauth= --extended-auth= -T --make-token -S \
-          --ipcidr --out=pprint --out=yaml --out=overstatestage --out=json \
-          --out=raw --out=highstate --out=key --out=txt --no-color --out-indent= "
-
-    if [[ "${cur}" == -* ]] ; then
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_nospace
-        return 0
-    fi
-
-    # grain values: ":" is in COMP_WORDBREAKS, so "-G os:" reaches us as
-    # "-G" "os" ":" and the value typed after the colon as one more word
-    case "${pprev}" in
-    -G|--grain|--grain-pcre)
-    if [ "${cur}" = ":" ]; then
-        # the reply replaces the ":" word, so put the colon back
-        _salt_compreply_lines "" ":" < <(_salt_get_grain_values "${prev}")
-        return 0
-    fi
-    ;;
-    esac
-    case "${ppprev}" in
-    -G|--grain|--grain-pcre)
-        if [ "${prev}" = ":" ]; then
-        _salt_compreply_lines "${cur}" < <(_salt_get_grain_values "${pprev}")
-        return 0
-        fi
-    ;;
-    esac
-
-    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
-       cur=""
-    fi
-    if [ "${prev}" = "=" ] && [[ "${pprev}" == --* ]]; then
-       prev="${pprev}"
-    fi
-
-   case "${prev}" in
-
-     -c|--config-dir)
-        COMPREPLY=($(compgen -d -- "${cur}"))
-        return 0
-        ;;
-     salt)
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_compreply_lines "${cur}" < <(echo "'*'"; _salt_get_keys acc)
-        _salt_nospace
-        return 0
-        ;;
-     -E|--pcre)
-        _salt_compreply_lines "${cur}" < <(_salt_get_keys acc)
-        return 0
-        ;;
-     -G|--grain|--grain-pcre)
-        _salt_compreply_lines "${cur}" < <(_salt_get_grains)
-        _salt_nospace
-        return 0
-        ;;
-     -C|--compound)
-        COMPREPLY=() # TODO: finish this one? how?
-        return 0
-        ;;
-     -t|--timeout)
-        COMPREPLY=($( compgen -W "1 2 3 4 5 6 7 8 9 10 15 20 30 40 60 90 120 180" -- "${cur}"))
-        return 0
-        ;;
-     -b|--batch|--batch-size)
-        COMPREPLY=($(compgen -W "1 2 3 4 5 6 7 8 9 10 15 20 30 40 50 60 70 80 90 100 120 150 200" -- "${cur}"))
-        return 0
-        ;;
-     -N|--nodegroup)
-        _salt_compreply_lines "${cur}" < <(_salt_get_nodegroups)
-        return 0
-     ;;
-    esac
-
-    _salt_coms=$(_salt_get_coms remote)
-
-    all="${opts} ${_salt_coms}"
-    COMPREPLY=( $(compgen -W "${all}" -- "${cur}") )
+# Complete the functions of $1 ("local", "remote" or "runner").
+_salt_complete_functions(){
+    _salt_compreply_lines "${cur}" < <(_salt_get_coms "$1")
     # If there are still dots in the suggestion, do not append space
     _salt_nospace
+}
 
-  return 0
+# Complete a "-G grain:value" target. bash splits it at the colon:
+# "os:<Tab>" reaches us as "os" ":" and readline keeps the colon.
+_salt_complete_grain_target(){
+    if [ "${cur}" = ":" ]; then
+        cur=""
+        _salt_compreply_lines "" < <(_salt_get_grain_values "${prev}")
+    elif [ "${prev}" = ":" ]; then
+        _salt_compreply_lines "${cur}" < <(_salt_get_grain_values "${COMP_WORDS[COMP_CWORD-2]}")
+    else
+        _salt_compreply_lines "${cur}" < <(_salt_get_grains)
+        _salt_nospace
+    fi
+}
+
+# Complete a "-C" compound target. It has spaces, so it is quoted: bash
+# hands over the whole quoted word, readline replaces the text after the
+# opening quote and closes the quote on a single match. The matchers
+# ("G@", ...) are only listed for an empty term, as inserting one alone
+# would close the quote.
+_salt_complete_compound(){
+    local word head term
+    case "${cur}" in
+        \'*|\"*) word="${cur:1}" ;;
+        *)
+            # unquoted, so a single term; bash splits it at "@" and ":"
+            _salt_compreply_lines "${cur}" < <(_salt_get_keys acc)
+            return 0
+            ;;
+    esac
+    term="${word##* }"
+    head="${word%"${term}"}"
+    if [[ "${term}" == N@* ]]; then
+        _salt_compreply_lines "${term#N@}" "${head}N@" < <(_salt_get_nodegroups)
+        return 0
+    fi
+    if [ -z "${term}" ]; then
+        _salt_compreply_lines "" "${head}" < <(printf '%s\n' G@ P@ I@ J@ E@ L@ S@ N@ R@ and or not)
+    else
+        _salt_compreply_lines "${term}" "${head}" < <(printf '%s\n' and or not)
+    fi
+    _salt_compreply_lines "${term}" "${head}" < <(_salt_get_keys acc)
+}
+
+# Complete a comma separated list of the IDs printed by "$@", skipping the
+# IDs already listed.
+_salt_complete_id_list(){
+    local id prefix=""
+    [[ "${cur}" == *,* ]] && prefix="${cur%,*},"
+    while IFS= read -r id; do
+        [ -n "${id}" ] || continue
+        [[ ",${prefix}" == *",${id},"* ]] && continue
+        [[ "${id}" == "${cur##*,}"* ]] && COMPREPLY+=("${prefix}${id}")
+    done < <("$@")
+}
+
+# Complete the target of command $1 for its targeting type; "${@:2}"
+# prints the known IDs (minion keys, roster hosts).
+_salt_complete_target(){
+    local cmd="$1"
+    shift
+    case "$(_salt_target_type "${cmd}")" in
+        glob)
+            _salt_compreply_lines "${cur}" < <(echo "'*'"; "$@")
+            ;;
+        pcre)
+            _salt_compreply_lines "${cur}" < <("$@")
+            ;;
+        list)
+            _salt_complete_id_list "$@"
+            ;;
+        grain|grain_pcre)
+            _salt_complete_grain_target
+            ;;
+        nodegroup)
+            _salt_compreply_lines "${cur}" < <(_salt_get_nodegroups)
+            ;;
+        compound)
+            _salt_complete_compound
+            ;;
+    esac
+    # pillar, range and ipcidr targets: nothing to offer
+}
+
+
+_salt(){
+    local cur prev _salt_cdir npos
+    local -a _salt_c_args
+    COMPREPLY=()
+    _salt_init_words
+    _salt_init_config
+
+    if [[ "${cur}" == -* ]] ; then
+        _salt_complete_options salt
+        return 0
+    fi
+    _salt_complete_value "${prev}" && return 0
+
+    # salt [options] <target> <function> [arguments]
+    npos=$(_salt_positionals salt | wc -l)
+    case ${npos} in
+        0) _salt_complete_target salt _salt_get_keys acc ;;
+        1) _salt_complete_functions remote ;;
+    esac
+    return 0
 }
 
 complete -F _salt salt
 
 
 _saltkey(){
-    local cur prev opts pprev ppprev _salt_cdir
+    local cur prev _salt_cdir
     local -a _salt_c_args
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts="-c --config-dir= -h --help --version --versions-report -q --quiet \
-          -y --yes --gen-keys= --gen-keys-dir= --keysize= --key-logfile= \
-          -l --list= -L --list-all -a --accept= -A --accept-all \
-          -r --reject= -R --reject-all -p --print= -P --print-all \
-          -d --delete= -D --delete-all -f --finger= -F --finger-all \
-          --out=pprint --out=yaml --out=overstatestage --out=json --out=raw \
-          --out=highstate --out=key --out=txt --no-color --out-indent= "
-    if [ ${COMP_CWORD} -gt 2 ]; then
-        pprev="${COMP_WORDS[COMP_CWORD-2]}"
-    fi
-    if [ ${COMP_CWORD} -gt 3 ]; then
-        ppprev="${COMP_WORDS[COMP_CWORD-3]}"
-    fi
+    _salt_init_words
     _salt_init_config
+
     if [[ "${cur}" == -* ]] ; then
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_nospace
+        _salt_complete_options salt-key
         return 0
     fi
 
-    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
-       cur=""
-    fi
-    if [ "${prev}" = "=" ] && [[ "${pprev}" == --* ]]; then
-       prev="${pprev}"
-    fi
-
+    # -l, -d and -u are --list, --delete and --user here
     case "${prev}" in
      -a|--accept)
         _salt_compreply_lines "${cur}" < <(_salt_get_keys un rej)
-        return 0
-      ;;
+        ;;
      -r|--reject)
-        _salt_compreply_lines "${cur}" < <(_salt_get_keys acc)
-        return 0
+        _salt_compreply_lines "${cur}" < <(_salt_get_keys acc un)
         ;;
-     -d|--delete)
+     -d|--delete|-p|--print|-f|--finger)
         _salt_compreply_lines "${cur}" < <(_salt_get_keys acc un rej)
-        return 0
         ;;
-     -c|--config-dir)
-        COMPREPLY=($(compgen -d -- "${cur}"))
-        return 0
-        ;;
-     --keysize)
-        COMPREPLY=($(compgen -W "2048 3072 4096 5120 6144" -- "${cur}"))
-        return 0
-        ;;
-     --gen-keys)
-        return 0
-        ;;
-     --gen-keys-dir)
-        COMPREPLY=($(compgen -d -- "${cur}"))
-        return 0
-        ;;
-     -p|--print)
-        _salt_compreply_lines "${cur}" < <(_salt_get_keys acc un rej)
-        return 0
-     ;;
      -l|--list)
-        COMPREPLY=($(compgen -W "pre un acc accepted unaccepted rej rejected all" -- "${cur}"))
-        return 0
-     ;;
-     --accept-all)
-        return 0
-     ;;
+        COMPREPLY=($(compgen -W "pre un acc accepted unaccepted rej rejected den denied all" -- "${cur}"))
+        ;;
+     *)
+        _salt_complete_value "${prev}"
+        ;;
     esac
-    COMPREPLY=($(compgen -W "${opts} " -- "${cur}"))
-    _salt_nospace
     return 0
 }
 
 complete -F _saltkey salt-key
 
+
 _saltcall(){
-    local cur prev opts _salt_coms pprev ppprev _salt_cdir
+    local cur prev _salt_cdir
     local -a _salt_c_args
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts="-h --help -d --doc --documentation --version --versions-report \
-          -m --module-dirs= -g --grains --return= --local -c --config-dir= -l --log-level= \
-          --out=pprint --out=yaml --out=overstatestage --out=json --out=raw \
-          --out=highstate --out=key --out=txt --no-color --out-indent= "
-    if [ ${COMP_CWORD} -gt 2 ]; then
-        pprev="${COMP_WORDS[COMP_CWORD-2]}"
-    fi
-    if [ ${COMP_CWORD} -gt 3 ]; then
-        ppprev="${COMP_WORDS[COMP_CWORD-3]}"
-    fi
+    _salt_init_words
     _salt_init_config
+
     if [[ "${cur}" == -* ]] ; then
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_nospace
+        _salt_complete_options salt-call
         return 0
     fi
+    _salt_complete_value "${prev}" && return 0
 
-    if [ "${cur}" = "=" ] && [[ ${prev} == --* ]]; then
-       cur=""
-    fi
-    if [ "${prev}" = "=" ] && [[ ${pprev} == --* ]]; then
-       prev="${pprev}"
-    fi
-
-    case ${prev} in
-        -m|--module-dirs|-c|--config-dir)
-                COMPREPLY=( $(compgen -d -- "${cur}" ))
-                return 0
-                ;;
-        -l|--log-level)
-                COMPREPLY=( $(compgen -W "info none garbage trace warning error debug" -- "${cur}"))
-                return 0
-                ;;
-        -g|--grains)
-                return 0
-                ;;
-    esac
-
-    # the first word after salt-call is a function too, so no special
-    # case for it: options and functions are offered everywhere
-    _salt_coms=$(_salt_get_coms local)
-
-    COMPREPLY=( $(compgen -W "${opts} ${_salt_coms}" -- "${cur}" ))
-    # If there are still dots in the suggestion, do not append space
-    _salt_nospace
+    # salt-call [options] <function> [arguments]
+    [ "$(_salt_positionals salt-call | wc -l)" -eq 0 ] && _salt_complete_functions local
     return 0
 }
 
@@ -460,95 +657,50 @@ complete -F _saltcall salt-call
 
 
 _saltcp(){
-    local cur prev opts key prefix pprev ppprev _salt_cdir
+    local cur prev _salt_cdir
     local -a _salt_c_args
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    if [ ${COMP_CWORD} -gt 2 ]; then
-        pprev="${COMP_WORDS[COMP_CWORD-2]}"
-    fi
-    if [ ${COMP_CWORD} -gt 3 ]; then
-        ppprev="${COMP_WORDS[COMP_CWORD-3]}"
-    fi
+    _salt_init_words
     _salt_init_config
-    opts="-t --timeout= -s --static -b --batch= --batch-size= \
-          -h --help --version --versions-report -c --config-dir= \
-          -E --pcre -L --list -G --grain --grain-pcre -N --nodegroup \
-          -R --range -C --compound -I --pillar \
-          --out=pprint --out=yaml --out=overstatestage --out=json --out=raw \
-          --out=highstate --out=key --out=txt --no-color --out-indent= "
+
     if [[ "${cur}" == -* ]] ; then
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_nospace
+        _salt_complete_options salt-cp
         return 0
     fi
+    _salt_complete_value "${prev}" && return 0
 
-    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
-       cur=""
+    # salt-cp [options] <target> <source>... <dest>
+    if [ "$(_salt_positionals salt-cp | wc -l)" -eq 0 ]; then
+        _salt_complete_target salt-cp _salt_get_keys acc
+    else
+        COMPREPLY=($(compgen -f -- "${cur}"))
+        compopt -o filenames 2>/dev/null
     fi
-    if [ "${prev}" = "=" ] && [[ "${pprev}" == --* ]]; then
-       prev=${pprev}
-    fi
-
-    case ${prev} in
-        salt-cp)
-            COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-            _salt_compreply_lines "${cur}" < <(_salt_get_keys acc)
-            _salt_nospace
-            return 0
-            ;;
-        -t|--timeout)
-            # those numbers are just a hint
-            COMPREPLY=($(compgen -W "2 3 4 8 10 15 20 25 30 40 60 90 120 180 240 300" -- "${cur}" ))
-            return 0
-            ;;
-    -E|--pcre)
-            _salt_compreply_lines "${cur}" < <(_salt_get_keys acc)
-            return 0
-            ;;
-    -L|--list)
-            # comma separated list: complete the last element and skip the
-            # minions that are already listed
-            prefix=""
-            [[ "${cur}" == *,* ]] && prefix="${cur%,*},"
-            while IFS= read -r key; do
-                [ -n "${key}" ] || continue
-                [[ ",${prefix}" == *",${key},"* ]] && continue
-                [[ "${key}" == "${cur##*,}"* ]] && COMPREPLY+=("${prefix}${key}")
-            done < <(_salt_get_keys acc)
-            return 0
-            ;;
-    -G|--grain|--grain-pcre)
-            _salt_compreply_lines "${cur}" < <(_salt_get_grains)
-            _salt_nospace
-            return 0
-            ;;
-    -N|--nodegroup)
-            _salt_compreply_lines "${cur}" < <(_salt_get_nodegroups)
-            return 0
-            ;;
-    # FIXME
-    -R|--range)
-            # FIXME ??
-            return 0
-            ;;
-    -C|--compound)
-            # FIXME ??
-            return 0
-            ;;
-    -c|--config-dir)
-            COMPREPLY=($(compgen -d -- "${cur}"))
-            return 0
-            ;;
-    esac
-
-   # default is using opts:
-   COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-   _salt_nospace
+    return 0
 }
 
 complete -F _saltcp salt-cp
+
+
+_saltrun(){
+    local cur prev _salt_cdir
+    local -a _salt_c_args
+    COMPREPLY=()
+    _salt_init_words
+    _salt_init_config
+
+    if [[ "${cur}" == -* ]] ; then
+        _salt_complete_options salt-run
+        return 0
+    fi
+    _salt_complete_value "${prev}" && return 0
+
+    # salt-run [options] <function> [arguments]
+    [ "$(_salt_positionals salt-run | wc -l)" -eq 0 ] && _salt_complete_functions runner
+    return 0
+}
+
+complete -F _saltrun salt-run
 
 
 # Roster files go through the Salt renderer system (#!py, #!jinja|yaml, ...)
@@ -566,21 +718,9 @@ print("\n".join(sorted(roster.targets("*", "glob"))))
 }
 
 _saltssh(){
-    local cur prev opts i word cdir roster_file roster_backend prefix=""
+    local cur prev cdir roster_file roster_backend
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts="-h --help --version --versions-report -c --config-dir= \
-          -l --log-level= --log-file= --log-file-level= \
-          -r --raw --raw-shell --roster= --roster-file= --refresh --refresh-cache \
-          --max-procs= --extra-filerefs= -v --verbose -s --static -w --wipe \
-          -W --rand-thin-dir -t --regen-thin --thin --relenv --pre-flight \
-          --ssh-option= --priv= --priv-passwd= -i --ignore-host-keys --no-host-keys \
-          --user= --passwd= --askpass --key-deploy --identities-only --sudo \
-          --update-roster --scan-ports= --scan-timeout= --jid= \
-          -E --pcre -L --list -G --grain -P --grain-pcre -N --nodegroup -R --range \
-          --out=pprint --out=yaml --out=json --out=raw --out=highstate --out=txt \
-          --no-color --out-indent= "
+    _salt_init_words
 
     cdir="$(_salt_opt_value -c --config-dir)"
     : "${cdir:=/etc/salt}"
@@ -588,79 +728,89 @@ _saltssh(){
     : "${roster_file:=${cdir}/roster}"
     roster_backend="$(_salt_opt_value --roster)"
 
-    # find a target: options listed with "=" in opts take a value, which may
-    # be in the next word ("--opt value") or after "=" ("--opt=value")
-    local have_target=0 skip=0
-    for ((i=1; i<COMP_CWORD; i++)); do
-        word="${COMP_WORDS[i]}"
-        if [ ${skip} -eq 1 ]; then
-            skip=0
-            [ "${word}" = "=" ] && skip=1
-            continue
-        fi
-        case "${word}" in
-            -c|-l|=) skip=1 ;;
-            --*)
-                [[ " ${opts} " == *" ${word}="* ]] && skip=1 ;;
-            -*) ;;
-            *) have_target=1; break ;;
-        esac
-    done
-
     if [[ "${cur}" == -* ]] ; then
-        COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-        _salt_nospace
+        _salt_complete_options salt-ssh
         return 0
     fi
 
-    if [ "${cur}" = "=" ] && [[ "${prev}" == --* ]]; then
-       cur=""
-    fi
-    if [ "${prev}" = "=" ] && [[ "${COMP_WORDS[COMP_CWORD-2]}" == --* ]]; then
-       prev="${COMP_WORDS[COMP_CWORD-2]}"
-    fi
-
     case "${prev}" in
-        -c|--config-dir)
-            COMPREPLY=($(compgen -d -- "${cur}"))
-            return 0
-            ;;
-        --roster-file|--priv|--log-file)
-            COMPREPLY=($(compgen -f -- "${cur}"))
-            return 0
-            ;;
         --roster)
             COMPREPLY=($(compgen -W "flat ansible cache dir range scan sshconfig sshknownhosts" -- "${cur}"))
             return 0
             ;;
-        -l|--log-level|--log-file-level)
-            COMPREPLY=($(compgen -W "all garbage trace debug profile info warning error critical quiet" -- "${cur}"))
-            return 0
+        -t)
+            # --regen-thin, not --timeout
             ;;
-        -L|--list)
-            # comma separated list: complete the last element
-            [[ "${cur}" == *,* ]] && prefix="${cur%,*},"
-            _salt_compreply_lines "${cur##*,}" "${prefix}" \
-                < <(_salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}")
-            return 0
-            ;;
-        salt-ssh|-E|--pcre)
-            _salt_compreply_lines "${cur}" \
-                < <(echo "'*'"; _salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}")
-            return 0
+        *)
+            _salt_complete_value "${prev}" && return 0
             ;;
     esac
 
-    # salt-ssh [options] '<target>' <function> [arguments]: offer hosts until
-    # the first positional word (the target) is on the command line
-    if [ "${have_target}" -eq 0 ]; then
-        _salt_compreply_lines "${cur}" \
-            < <(echo "'*'"; _salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}")
-        return 0
+    # salt-ssh [options] <target> <function> [arguments]
+    if [ "$(_salt_positionals salt-ssh | wc -l)" -eq 0 ]; then
+        _salt_complete_target salt-ssh \
+            _salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}"
     fi
-    COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
-    _salt_nospace
     return 0
 }
 
 complete -F _saltssh salt-ssh
+
+
+# salt-master, salt-minion, salt-syndic, salt-proxy, salt-api: options only
+_salt_daemon(){
+    local cur prev
+    COMPREPLY=()
+    _salt_init_words
+
+    if [[ "${cur}" == -* ]] ; then
+        _salt_complete_options "${COMP_WORDS[0]##*/}"
+        return 0
+    fi
+    _salt_complete_value "${prev}"
+    return 0
+}
+
+complete -F _salt_daemon salt-master salt-minion salt-syndic salt-proxy salt-api
+
+
+_spm(){
+    local cur prev
+    local -a args
+    COMPREPLY=()
+    _salt_init_words
+
+    if [[ "${cur}" == -* ]] ; then
+        _salt_complete_options spm
+        return 0
+    fi
+    _salt_complete_value "${prev}" && return 0
+
+    mapfile -t args < <(_salt_positionals spm)
+    case "${args[0]}" in
+        "")
+            COMPREPLY=($(compgen -W "install local repo remove build update_repo create_repo files info list close" -- "${cur}"))
+            ;;
+        local)
+            if [ ${#args[@]} -eq 1 ]; then
+                COMPREPLY=($(compgen -W "install files info" -- "${cur}"))
+            else
+                COMPREPLY=($(compgen -f -- "${cur}"))
+                compopt -o filenames 2>/dev/null
+            fi
+            ;;
+        repo)
+            [ ${#args[@]} -eq 1 ] && COMPREPLY=($(compgen -W "list packages search update create" -- "${cur}"))
+            ;;
+        list)
+            [ ${#args[@]} -eq 1 ] && COMPREPLY=($(compgen -W "packages files repos" -- "${cur}"))
+            ;;
+        build|create_repo)
+            COMPREPLY=($(compgen -d -- "${cur}"))
+            compopt -o filenames 2>/dev/null
+            ;;
+    esac
+    return 0
+}
+
+complete -F _spm spm
