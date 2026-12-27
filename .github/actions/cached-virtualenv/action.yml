@@ -9,6 +9,14 @@ inputs:
   cache-seed:
     required: true
     description: Seed used to invalidate caches
+  requirements-hash:
+    required: false
+    default: ""
+    description: >
+      Hash of the requirements installed into the virtualenv. When set, it is
+      appended to the cache key, and a cache of the same virtualenv saved with
+      different requirements is restored when there is no exact match, so only
+      the changed requirements have to be installed.
 
 outputs:
   cache-hit:
@@ -37,7 +45,12 @@ runs:
       shell: bash
       id: setup-cache-key
       run: |
-        echo "cache-key=${{ inputs.cache-seed }}|${{ runner.os }}|${{ runner.arch }}|cached-venv|${{ steps.get-python-version.outputs.version }}|${{ inputs.name }}" >> "${GITHUB_OUTPUT}"
+        CACHE_KEY="${{ inputs.cache-seed }}|${{ runner.os }}|${{ runner.arch }}|cached-venv|${{ steps.get-python-version.outputs.version }}|${{ inputs.name }}"
+        if [ -n "${{ inputs.requirements-hash }}" ]; then
+          echo "restore-keys=${CACHE_KEY}|" >> "${GITHUB_OUTPUT}"
+          CACHE_KEY="${CACHE_KEY}|${{ inputs.requirements-hash }}"
+        fi
+        echo "cache-key=${CACHE_KEY}" >> "${GITHUB_OUTPUT}"
 
     - name: Define VirtualEnv path
       shell: bash
@@ -54,6 +67,7 @@ runs:
       uses: ./.github/actions/cache
       with:
         key: ${{ steps.setup-cache-key.outputs.cache-key }}
+        restore-keys: ${{ steps.setup-cache-key.outputs.restore-keys }}
         path: ${{ steps.virtualenv-path.outputs.venv-path }}
 
     - name: Create Virtualenv

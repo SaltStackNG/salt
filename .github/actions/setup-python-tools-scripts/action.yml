@@ -31,25 +31,36 @@ runs:
       id: venv-hash
       shell: bash
       run: |
-        FILES_HASH=$(python3 .github/scripts/hash-files.py 'requirements/**/*.txt' 'requirements/**/*.lock' 'tools/**/*.py')
+        # Only hash what ends up installed in the tools virtualenvs: the lock
+        # files, the constraints, and tools/__init__.py, which defines the
+        # virtualenvs. The rest of tools/ runs straight from the checkout, so
+        # editing it must not throw the cached virtualenvs away.
+        FILES_HASH=$(python3 .github/scripts/hash-files.py 'requirements/constraints.txt' 'requirements/static/ci/py*/tools*.lock' 'tools/__init__.py')
         VENV_NAME_HASH=$(echo "${{ inputs.cache-prefix }}|${{ github.workflow }}|${{
           steps.get-python-version.outputs.version-sha256sum }}|${FILES_HASH}"  | sha256sum | cut -d ' ' -f 1)
         echo "TOOLS_VIRTUALENV_CACHE_SEED=$VENV_NAME_HASH" | tee -a "${GITHUB_ENV}"
         echo "venv-hash=$VENV_NAME_HASH" | tee -a "${GITHUB_OUTPUT}"
 
+    # The virtualenv paths do not depend on the requirements, so when they
+    # change the previous virtualenvs are restored and pip, and tools for its
+    # own virtualenvs, only install what changed instead of starting over.
     - uses: ./.github/actions/cached-virtualenv
       id: tools-virtualenv
       with:
-        name: tools.${{ steps.venv-hash.outputs.venv-hash }}
-        cache-seed: tools|${{ steps.venv-hash.outputs.venv-hash }}
+        name: tools
+        cache-seed: tools|${{ inputs.cache-prefix }}|${{ steps.get-python-version.outputs.version-sha256sum }}
+        requirements-hash: ${{ steps.venv-hash.outputs.venv-hash }}
 
     - name: Restore Python Tools Virtualenvs Cache
       uses: ./.github/actions/cache
       with:
         path: ${{ inputs.cwd }}/.tools-venvs
-        key: ${{ inputs.cache-prefix }}|${{ steps.venv-hash.outputs.venv-hash }}
+        key: ${{ inputs.cache-prefix }}|tools-venvs|${{ runner.os }}|${{ runner.arch }}|${{ steps.get-python-version.outputs.version-sha256sum }}|${{ steps.venv-hash.outputs.venv-hash }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}|tools-venvs|${{ runner.os }}|${{ runner.arch }}|${{ steps.get-python-version.outputs.version-sha256sum }}|
 
     - name: Install 'python-tools-scripts'
+      if: ${{ steps.tools-virtualenv.outputs.cache-hit != 'true' }}
       shell: bash
       working-directory: ${{ inputs.cwd }}
       run: |
