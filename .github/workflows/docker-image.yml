@@ -1,0 +1,104 @@
+---
+name: Docker Image
+
+# Manually build the SaltStack NG container image (pkg/docker/Dockerfile),
+# smoke test it and optionally push it to the GitHub Container Registry as
+# ghcr.io/<owner>/salt:<NG version>.
+
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        type: boolean
+        default: false
+        description: Push the image to ghcr.io
+      latest:
+        type: boolean
+        default: false
+        description: Also tag the pushed image as latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker-image:
+    name: Build Docker Image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0  # Full clone to also get the tags to get the right salt version
+
+      - name: Define Versions
+        id: versions
+        run: |
+          SALT_VERSION="$(python3 salt/version.py)"
+          NG_VERSION="$(python3 salt/version.py --ng)"
+          # Docker tags allow [A-Za-z0-9_.-] only, so dev versions like
+          # 4009.0.0+12.gabcdef0 become 4009.0.0-12.gabcdef0
+          IMAGE_TAG="${NG_VERSION//+/-}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salt"
+          {
+            echo "salt-version=${SALT_VERSION}"
+            echo "ng-version=${NG_VERSION}"
+            echo "image=${IMAGE}"
+            echo "image-tag=${IMAGE_TAG}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building ${IMAGE}:${IMAGE_TAG} (salt ${SALT_VERSION}, SaltStack NG ${NG_VERSION})"
+
+      - name: Build Image
+        env:
+          SALT_VERSION: ${{ steps.versions.outputs.salt-version }}
+          NG_VERSION: ${{ steps.versions.outputs.ng-version }}
+          IMAGE_REF: ${{ steps.versions.outputs.image }}:${{ steps.versions.outputs.image-tag }}
+        run: |
+          DOCKER_BUILDKIT=1 docker build \
+            --file pkg/docker/Dockerfile \
+            --build-arg SALT_VERSION="${SALT_VERSION}" \
+            --build-arg NG_VERSION="${NG_VERSION}" \
+            --tag "${IMAGE_REF}" \
+            .
+
+      - name: Smoke Test Image
+        env:
+          IMAGE_REF: ${{ steps.versions.outputs.image }}:${{ steps.versions.outputs.image-tag }}
+          NG_VERSION: ${{ steps.versions.outputs.ng-version }}
+        run: |
+          docker run --rm "${IMAGE_REF}" salt-call --version | tee version.txt
+          grep -F "SaltStack NG ${NG_VERSION}" version.txt
+          docker run --rm "${IMAGE_REF}" salt-call --local test.ping
+          for binary in salt-master salt-minion salt-ssh salt-api salt-cloud salt-key salt-run; do
+            docker run --rm "${IMAGE_REF}" "${binary}" --version
+          done
+          mkdir -p smoke-states
+          printf 'smoke-file:\n  file.managed:\n    - name: /tmp/smoke\n    - contents: ok\n' > smoke-states/smoke.sls
+          docker run --rm -v "${PWD}/smoke-states:/srv/salt:ro" "${IMAGE_REF}" \
+            salt-call --local --retcode-passthrough state.apply smoke
+
+      - name: Log In To GitHub Container Registry
+        if: ${{ inputs.push }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          echo "${GITHUB_TOKEN}" | docker login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+
+      - name: Push Image
+        if: ${{ inputs.push }}
+        env:
+          IMAGE: ${{ steps.versions.outputs.image }}
+          IMAGE_TAG: ${{ steps.versions.outputs.image-tag }}
+          PUSH_LATEST: ${{ inputs.latest }}
+        run: |
+          docker push "${IMAGE}:${IMAGE_TAG}"
+          if [ "${PUSH_LATEST}" = "true" ]; then
+            docker tag "${IMAGE}:${IMAGE_TAG}" "${IMAGE}:latest"
+            docker push "${IMAGE}:latest"
+          fi

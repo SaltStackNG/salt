@@ -1,0 +1,22 @@
+# Build context exclusions for pkg/docker/Dockerfile (BuildKit picks up
+# <Dockerfile>.dockerignore next to the Dockerfile).
+.git
+.github
+.nox
+.tools-venvs
+venv*
+.venv*
+artifacts
+build
+dist
+target
+*.egg-info
+.pytest_cache
+.hypothesis
+.benchmarks
+.idea
+.claude
+**/__pycache__
+**/*.pyc
+salt/_version.txt
+issues.md
