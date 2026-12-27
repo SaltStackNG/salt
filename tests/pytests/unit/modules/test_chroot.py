@@ -79,10 +79,12 @@ def test__create_and_execute_salt_state_cleans_up(tmp_path, failure, monkeypatch
             elif failure == "mkdtemp":
                 monkeypatch.setattr("tempfile.mkdtemp", fail)
             with pytest.raises(OSError, match=failure):
-                chroot._create_and_execute_salt_state(str(root), {}, {}, False, "md5")
+                chroot._create_and_execute_salt_state(
+                    str(root), {}, {}, False, "sha256"
+                )
         else:
             assert chroot._create_and_execute_salt_state(
-                str(root), {}, {}, False, "md5"
+                str(root), {}, {}, False, "sha256"
             ) == {"ret": True}
 
     if failure != "rm_rf":
