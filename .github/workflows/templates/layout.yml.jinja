@@ -185,6 +185,13 @@ jobs:
                 - pkg/**
                 - *pkg_requirements
                 - *salt_added_modified
+            pkg_src:
+              - added|modified:
+                - pkg/**
+                - *pkg_requirements
+                - tools/pkg/**
+                - .github/workflows/build-packages.yml
+                - .github/workflows/templates/build-packages.yml.jinja
             nsis_tests:
               - added|modified: &nsis_tests
                 - pkg/windows/nsis/**

@@ -9,7 +9,14 @@
   <{ job_name }>:
     <%- if backend == "src" %>
     name: Build Source Packages
+    <%- if workflow_slug == "ci" %>
+    # Source packages take ~40 minutes of four Linux and two macOS runners and
+    # nothing in CI depends on them, so only build them for pull requests that
+    # touch the packaging. Nightly and scheduled builds still build them.
+    if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-pkgs'] && fromJSON(needs.prepare-workflow.outputs.changed-files)['pkg_src'] }}
+    <%- else %>
     if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-pkgs'] && fromJSON(needs.prepare-workflow.outputs.config)['testrun']['type'] == 'full' && github.workflow != 'Stage Release' }}
+    <%- endif %>
     <%- else %>
     name: Build Onedir Packages
     if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-pkgs'] }}
