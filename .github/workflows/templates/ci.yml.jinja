@@ -1,4 +1,9 @@
 <%- set gh_environment = gh_environment|default("ci") %>
+{#- The CI workflow only builds by default. The Tests workflow runs the test
+   suites on request against the artifacts of a CI run. The workflows that
+   extend this template (nightly, scheduled, staging) set their own. #}
+<%- set prepare_workflow_skip_test_suite = prepare_workflow_skip_test_suite|default(" --skip-tests") %>
+<%- set prepare_workflow_skip_pkg_test_suite = prepare_workflow_skip_pkg_test_suite|default(" --skip-pkg-tests") %>
 
 <%- extends 'layout.yml.jinja' %>
 <%- set pre_commit_version = "4.3.0" %>

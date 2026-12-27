@@ -3,6 +3,9 @@
    override would otherwise let scheduled.yml re-run on the fork as a duplicate. #}
 <%- set prepare_workflow_if_check = "${{ fromJSON(needs.workflow-requirements.outputs.requirements-met) && vars.SKIP_SCHEDULED != 'true' }}" %>
 <%- set skip_test_coverage_check = "true" %>
+{#- Scheduled runs keep running the test suites, unlike CI. #}
+<%- set prepare_workflow_skip_test_suite = "" %>
+<%- set prepare_workflow_skip_pkg_test_suite = "" %>
 {#- On saltstack/salt-nightlies the mirror workflow force-pushes branches
     from saltstack/salt. This scheduled workflow already has its own gate
     via `RUN_SCHEDULED_BUILDS`; ci.yml.jinja's SKIP_CI-based gate would
