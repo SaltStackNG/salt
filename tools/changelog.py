@@ -338,3 +338,57 @@ def generate_changelog_md(ctx: Context, salt_version: Version, draft: bool = Fal
         cmd.append("--yes")
     ctx.run(*cmd, check=True)
     ctx.run("git", "restore", "--staged", "CHANGELOG.md", "changelog/", check=True)
+
+
+NG_TOWNCRIER_CONFIG = "NG-towncrier.toml"
+
+
+def _get_ng_version(ctx):
+    """
+    Return the SaltStack NG version reported by ``python3 salt/version.py --ng``.
+    """
+    ret = ctx.run("python3", "salt/version.py", "--ng", capture=True, check=False)
+    if ret.returncode:
+        ctx.error(ret.stderr.decode())
+        ctx.exit(1)
+    return Version(ret.stdout.decode().strip())
+
+
+@changelog.command(
+    name="update-ng-changelog-md",
+    arguments={
+        "ng_version": {
+            "help": (
+                "The SaltStack NG version to use in the changelog. If not passed "
+                "it will be discovered by running 'python3 salt/version.py --ng'."
+            ),
+            "nargs": "?",
+            "default": None,
+        },
+        "draft": {
+            "help": "Do not make any changes, instead output what would be changed.",
+        },
+    },
+)
+def generate_ng_changelog_md(ctx: Context, ng_version: Version, draft: bool = False):
+    """
+    Build NG-CHANGELOG.md from the SaltStack NG entries in NG-changelog/.
+    """
+    if ng_version is None:
+        ng_version = _get_ng_version(ctx)
+    cmd = [
+        "towncrier",
+        "build",
+        f"--config={NG_TOWNCRIER_CONFIG}",
+        f"--version={ng_version}",
+    ]
+    if draft:
+        cmd.append("--draft")
+    elif ng_version.is_prerelease:
+        cmd.append("--keep")
+    else:
+        cmd.append("--yes")
+    ctx.run(*cmd, check=True)
+    ctx.run(
+        "git", "restore", "--staged", "NG-CHANGELOG.md", "NG-changelog/", check=True
+    )
