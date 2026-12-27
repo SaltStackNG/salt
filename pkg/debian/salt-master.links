@@ -7,3 +7,6 @@ opt/saltstack/salt/spm /usr/bin/spm
 usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt
 usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt-cp
 usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt-key
+usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt-master
+usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/salt-run
+usr/share/bash-completion/completions/salt-common usr/share/bash-completion/completions/spm
