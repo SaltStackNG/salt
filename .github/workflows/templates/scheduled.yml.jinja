@@ -50,6 +50,8 @@ concurrency:
 <%- block pre_jobs %>
 
   <%- include "workflow-requirements-check.yml.jinja" %>
+  <%- if release_branches %>
   <%- include "trigger-branch-workflows.yml.jinja" %>
+  <%- endif %>
 
 <%- endblock pre_jobs %>

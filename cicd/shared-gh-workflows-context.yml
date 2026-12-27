@@ -1,10 +1,7 @@
 nox_version: "2022.8.7"
 python_version: "3.14.10"
 relenv_version: "0.22.32"
-release_branches:
-  - "3006.x"
-  - "3007.x"
-  - "3008.x"
+release_branches: []
 pr-testrun-slugs:
   - ubuntu-26.04-pkg
   - ubuntu-26.04
