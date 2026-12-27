@@ -371,8 +371,8 @@ jobs:
         shell: bash
         if: ${{ startsWith(github.event.ref, 'refs/tags') == false }}
         run: |
-          git config --global user.name "Salt Project Packaging"
-          git config --global user.email saltproject.pdl@broadcom.com
+          git config --global user.name "SaltStack NG Packaging"
+          git config --global user.email saltng-maintainers@someblackmagic.com
 
       - name: Setup Pre-Commit
         if: ${{ startsWith(github.event.ref, 'refs/tags') == false }}
