@@ -139,6 +139,13 @@ jobs:
                 - pkg/**
                 - *pkg_requirements
                 - *salt_added_modified
+            pkg_src:
+              - added|modified:
+                - pkg/**
+                - *pkg_requirements
+                - tools/pkg/**
+                - .github/workflows/build-packages.yml
+                - .github/workflows/templates/build-packages.yml.jinja
             nsis_tests:
               - added|modified: &nsis_tests
                 - pkg/windows/nsis/**
@@ -491,7 +498,10 @@ jobs:
 
   build-pkgs-src:
     name: Build Source Packages
-    if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-pkgs'] && fromJSON(needs.prepare-workflow.outputs.config)['testrun']['type'] == 'full' && github.workflow != 'Stage Release' }}
+    # Source packages take ~40 minutes of four Linux and two macOS runners and
+    # nothing in CI depends on them, so only build them for pull requests that
+    # touch the packaging. Nightly and scheduled builds still build them.
+    if: ${{ !cancelled() && fromJSON(needs.prepare-workflow.outputs.config)['jobs']['build-pkgs'] && fromJSON(needs.prepare-workflow.outputs.changed-files)['pkg_src'] }}
     needs:
       - prepare-workflow
       - build-source-tarball
