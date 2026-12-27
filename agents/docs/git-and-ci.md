@@ -76,6 +76,8 @@ for every enabled OS, a disabled OS can be requested by its slug). macOS is
 only tested when the CI run built it. The CI artifacts are kept for 7 days.
 Nightly, scheduled and staging runs keep running the test suites themselves.
 
+See [tools/tests.md](../../tools/tests.md) for the details.
+
 ## Branch Strategy
 
 - **Main PR branch**: `master` (not `main`)
