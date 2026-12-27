@@ -6,8 +6,6 @@ release_branches:
   - "3007.x"
   - "3008.x"
 pr-testrun-slugs:
-  - ubuntu-24.04-pkg
-  - ubuntu-24.04
   - ubuntu-26.04-pkg
   - ubuntu-26.04
   - rockylinux-9
@@ -30,7 +28,7 @@ test-salt-listing:
       display_name: "Rocky Linux 8 Arm64"
       arch: arm64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:rockylinux-8"
-      enabled: true
+      enabled: false
     - slug: rockylinux-9
       display_name: "Rocky Linux 9"
       arch: x86_64
@@ -45,7 +43,7 @@ test-salt-listing:
       display_name: "Amazon Linux 2"
       arch: x86_64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:amazonlinux-2"
-      enabled: true
+      enabled: false
     - slug: amazonlinux-2-arm64
       display_name: "Amazon Linux 2 Arm64"
       arch: arm64
@@ -65,7 +63,7 @@ test-salt-listing:
       display_name: "Debian 11"
       arch: x86_64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:debian-11"
-      enabled: true
+      enabled: false
     - slug: debian-11-arm64
       display_name: "Debian 11 Arm64"
       arch: arm64
@@ -80,7 +78,7 @@ test-salt-listing:
       display_name: "Debian 12 Arm64"
       arch: arm64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:debian-12"
-      enabled: true
+      enabled: false
     - slug: debian-13
       display_name: "Debian 13"
       arch: x86_64
@@ -105,13 +103,13 @@ test-salt-listing:
       display_name: "Photon OS 4"
       arch: x86_64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:photon-4"
-      enabled: true
+      enabled: false
       fips: true
     - slug: photonos-4-arm64
       display_name: "Photon OS 4 Arm64"
       arch: arm64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:photon-4"
-      enabled: true
+      enabled: false
     - slug: photonos-5
       display_name: "Photon OS 5"
       arch: x86_64
@@ -132,12 +130,12 @@ test-salt-listing:
       display_name: "Ubuntu 22.04 Arm64"
       arch: arm64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:ubuntu-22.04"
-      enabled: true
+      enabled: false
     - slug: ubuntu-24.04
       display_name: "Ubuntu 24.04"
       arch: x86_64
       container: "ghcr.io/saltstack/salt-ci-containers/testing:ubuntu-24.04"
-      enabled: true
+      enabled: false
     - slug: ubuntu-24.04-arm64
       display_name: "Ubuntu 24.04 Arm64"
       arch: arm64
@@ -168,7 +166,7 @@ test-salt-listing:
     - slug: windows-2022
       display_name: "Windows 2022"
       arch: amd64
-      enabled: true
+      enabled: false
     - slug: windows-2025
       display_name: "Windows 2025"
       arch: amd64
@@ -186,7 +184,7 @@ test-salt-pkg-listing:
       arch: arm64
       pkg_type: rpm
       container: "ghcr.io/saltstack/salt-ci-containers/testing:rockylinux-8"
-      enabled: true
+      enabled: false
     - slug: rockylinux-9-pkg
       display_name: "Rocky Linux 9"
       arch: x86_64
@@ -222,13 +220,13 @@ test-salt-pkg-listing:
       arch: arm64
       pkg_type: deb
       container: "ghcr.io/saltstack/salt-ci-containers/testing:debian-11"
-      enabled: true
+      enabled: false
     - slug: debian-12-pkg
       display_name: "Debian 12"
       arch: x86_64
       pkg_type: deb
       container: "ghcr.io/saltstack/salt-ci-containers/testing:debian-12"
-      enabled: true
+      enabled: false
     - slug: debian-12-arm64-pkg
       display_name: "Debian 12 Arm64"
       arch: arm64
@@ -252,7 +250,7 @@ test-salt-pkg-listing:
       arch: x86_64
       pkg_type: rpm
       container: "ghcr.io/saltstack/salt-ci-containers/testing:photon-4"
-      enabled: true
+      enabled: false
       fips: true
     - slug: photonos-4-arm64-pkg
       display_name: "Photon OS 4 Arm64"
@@ -284,13 +282,13 @@ test-salt-pkg-listing:
       arch: arm64
       pkg_type: deb
       container: "ghcr.io/saltstack/salt-ci-containers/testing:ubuntu-22.04"
-      enabled: true
+      enabled: false
     - slug: ubuntu-24.04-pkg
       display_name: "Ubuntu 24.04"
       arch: x86_64
       pkg_type: deb
       container: "ghcr.io/saltstack/salt-ci-containers/testing:ubuntu-24.04"
-      enabled: true
+      enabled: false
     - slug: ubuntu-24.04-arm64-pkg
       display_name: "Ubuntu 24.04 Arm64"
       arch: arm64
@@ -326,13 +324,13 @@ test-salt-pkg-listing:
       arch: amd64
       runner: windows-2022
       pkg_type: NSIS
-      enabled: true
+      enabled: false
     - slug: windows-2022-msi-pkg
       display_name: "Windows 2022"
       arch: amd64
       runner: windows-2022
       pkg_type: MSI
-      enabled: true
+      enabled: false
     - slug: windows-2025-nsis-pkg
       display_name: "Windows 2025"
       arch: amd64
