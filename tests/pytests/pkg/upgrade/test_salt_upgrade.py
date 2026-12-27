@@ -52,7 +52,7 @@ def salt_test_upgrade(
     ret = salt_call_cli.run("--local", "test.version")
     assert ret.returncode == 0
     start_version = packaging.version.parse(ret.data)
-    assert start_version <= packaging.version.parse(install_salt.artifact_version)
+    assert start_version <= packaging.version.parse(install_salt.salt_version)
 
     # Verify previous install version salt-master is setup correctly and works
     bin_file = "salt"
@@ -62,7 +62,7 @@ def salt_test_upgrade(
     assert ret.returncode == 0
     assert packaging.version.parse(
         ret.stdout.strip().split()[1]
-    ) <= packaging.version.parse(install_salt.artifact_version)
+    ) <= packaging.version.parse(install_salt.salt_version)
 
     # Verify there is a running minion and master by getting their PIDs
     if platform.is_windows():
@@ -168,14 +168,14 @@ def salt_test_upgrade(
     assert ret.returncode == 0
 
     assert pep440_public_equal(
-        str(ret.data), install_salt.artifact_version
-    ), f"minion test.version {ret.data!r} vs artifact {install_salt.artifact_version!r}"
+        str(ret.data), install_salt.salt_version
+    ), f"minion test.version {ret.data!r} vs artifact {install_salt.salt_version!r}"
 
     ret = install_salt.proc.run(bin_file, "--version")
     assert ret.returncode == 0
     assert pep440_public_equal(
-        ret.stdout.strip().split()[1], install_salt.artifact_version
-    ), f"salt --version vs artifact {install_salt.artifact_version!r}"
+        ret.stdout.strip().split()[1], install_salt.salt_version
+    ), f"salt --version vs artifact {install_salt.salt_version!r}"
 
     # Verify there is a new running minion and master by getting their PID and comparing them
     # with previous PIDs from before the upgrade
@@ -192,7 +192,7 @@ def salt_test_upgrade(
     if sys.platform == "linux":
         assert new_minion_pids
         assert new_master_pids
-        if start_version < packaging.version.parse(install_salt.artifact_version):
+        if start_version < packaging.version.parse(install_salt.salt_version):
             assert new_minion_pids != old_minion_pids
             assert new_master_pids != old_master_pids
         else:
