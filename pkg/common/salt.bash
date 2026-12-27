@@ -4,7 +4,6 @@
 # TODO: solve somehow completion for  salt -G pythonversion:[tab]
 #       (not sure what to do with lists)
 # TODO: complete pillar (-I, -J), range (-R) and ipcidr (-S) targets
-# TODO: complete the functions after the salt-ssh target
 # TODO: is it ok to use '--timeout 2' ?
 
 
@@ -335,8 +334,10 @@ _salt_python(){
 # the name $2, as the code may render a roster or read the master config.
 # Errors of the last failed run are kept in
 # ${XDG_STATE_HOME:-~/.local/state}/salt/bash-completion.log
+# The run is cut after _salt_py_timeout seconds (default 5).
 _salt_py_query(){
     local cmd="$1" name="$2" code="$3" py key cache log tmp rc
+    local limit="${_salt_py_timeout:-5}"
     shift 3
     key="$(printf '%s|' "$@" | md5sum | cut -c1-16)"
     cache="${XDG_RUNTIME_DIR:-/tmp}/salt-${name}-${UID}-${key}"
@@ -350,7 +351,7 @@ _salt_py_query(){
     mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
     tmp="$(mktemp "${cache}.XXXXXX" 2>/dev/null)" || return 0
 
-    timeout 5 ${py} -c "import logging, sys
+    timeout "${limit}" ${py} -c "import logging, sys
 logging.basicConfig(
     level=logging.WARNING,
     stream=sys.stderr,
@@ -367,7 +368,7 @@ ${code}" "$@" >"${tmp}" 2>"${tmp}.err"
             printf '=== %s %s completion (rc=%s)' "$(date '+%F %T')" "${name}" "${rc}"
             printf ' %q' "$@"
             printf '\n'
-            [ ${rc} -eq 124 ] && echo "timed out after 5 seconds"
+            [ ${rc} -eq 124 ] && echo "timed out after ${limit} seconds"
             cat "${tmp}.err"
         } >"${log}" 2>/dev/null
         cat "${tmp}"
@@ -423,6 +424,7 @@ _salt_list_functions(){
     # salt-call: get all functions on this minion
     # salt: get all functions on all minions
     # salt-run: load the runners of the master config
+    # salt-ssh: load the salt-ssh wrappers and the execution modules
     # sed: remove all array overhead and convert to newline separated list
     # sort: chop out doubled entries, so overhead is minimal later during actual completion
     case "$1" in
@@ -441,11 +443,31 @@ opts = salt.config.master_config(sys.argv[1] + "/master")
 print("\n".join(sorted(salt.loader.runner(opts))))
 ' "${_salt_cdir:-/etc/salt}"
             ;;
+        ssh)
+            # salt-ssh runs its wrapper of a function (state.*, grains.*,
+            # ...) or else the execution module from the thin built out of
+            # this Salt. The modules pass __virtual__ for the grains of this
+            # host, not of the target: close enough for completion.
+            local _salt_py_timeout=15
+            _salt_py_query salt-ssh ssh-functions '
+import salt.config, salt.loader
+master = salt.config.master_config(sys.argv[1] + "/master")
+names = set(salt.loader.ssh_wrapper(master))
+opts = salt.config.minion_config(None)
+for key in ("root_dir", "cachedir", "pki_dir", "extension_modules"):
+    opts[key] = master[key]
+opts["file_client"] = "local"
+opts["grains"] = salt.loader.grains(opts)
+names.update(salt.loader.minion_mods(opts, utils=salt.loader.utils(opts)))
+print("\n".join(sorted(names)))
+' "${_salt_cdir:-/etc/salt}"
+            ;;
     esac | sed '/^$/d' | sort -u
 }
 
 # Function names matching ${cur}, each cut after the next dot so that
-# "st" completes to "state." first. $1 = "local", "remote" or "runner".
+# "st" completes to "state." first. $1 = "local", "remote", "runner" or
+# "ssh".
 _salt_get_coms() {
     local cache cache_timeout tmp
     # SALT_COMP_CACHE_FUNCTIONS is a path prefix; the lists must not
@@ -483,7 +505,7 @@ _salt_get_coms() {
     }' "${cache}" | sort -u
 }
 
-# Complete the functions of $1 ("local", "remote" or "runner").
+# Complete the functions of $1 ("local", "remote", "runner" or "ssh").
 _salt_complete_functions(){
     _salt_compreply_lines "${cur}" < <(_salt_get_coms "$1")
     # If there are still dots in the suggestion, do not append space
@@ -717,12 +739,23 @@ print("\n".join(sorted(roster.targets("*", "glob"))))
 ' "$1" "$2" "$3"
 }
 
+# Print "raw" when salt-ssh runs a shell command (-r/--raw/--raw-shell).
+_salt_raw_shell(){
+    local i
+    for ((i=1; i<COMP_CWORD; i++)); do
+        case "${COMP_WORDS[i]}" in
+            -r|--raw|--raw-shell) echo raw; return 0 ;;
+        esac
+    done
+}
+
 _saltssh(){
-    local cur prev cdir roster_file roster_backend
+    local cur prev cdir roster_file roster_backend _salt_cdir npos
     COMPREPLY=()
     _salt_init_words
 
     cdir="$(_salt_opt_value -c --config-dir)"
+    _salt_cdir="${cdir}"
     : "${cdir:=/etc/salt}"
     roster_file="$(_salt_opt_value --roster-file)"
     : "${roster_file:=${cdir}/roster}"
@@ -746,10 +779,14 @@ _saltssh(){
             ;;
     esac
 
-    # salt-ssh [options] <target> <function> [arguments]
-    if [ "$(_salt_positionals salt-ssh | wc -l)" -eq 0 ]; then
+    # salt-ssh [options] <target> <function> [arguments], or a shell
+    # command for the target with -r/--raw
+    npos=$(_salt_positionals salt-ssh | wc -l)
+    if [ "${npos}" -eq 0 ]; then
         _salt_complete_target salt-ssh \
             _salt_ssh_hosts "${cdir}" "${roster_file}" "${roster_backend}"
+    elif [ "${npos}" -eq 1 ] && [ -z "$(_salt_raw_shell)" ]; then
+        _salt_complete_functions ssh
     fi
     return 0
 }
