@@ -331,7 +331,13 @@ def test_options_are_global_when_sourced_from_a_function():
         ("salt-ssh -c {confdir} ", {"'*'", "host0", "host1"}),
         ("salt-ssh -c {confdir} -t h", {"host0", "host1"}),
         ("salt-ssh -c {confdir} -L host0,", {"host0,host1"}),
-        ("salt-ssh -c {confdir} host0 ", set()),
+        # salt-ssh functions: its wrappers and the execution modules, none
+        # with -r/--raw, where a shell command follows the target
+        ("salt-ssh -c {confdir} host0 state.app", {"state.apply"}),
+        ("salt-ssh -c {confdir} -v '*' test.pi", {"test.ping"}),
+        ("salt-ssh -c {confdir} host0 grains.item", {"grains.item", "grains.items"}),
+        ("salt-ssh -c {confdir} host0 test.ping ", set()),
+        ("salt-ssh -c {confdir} -r host0 ", set()),
     ],
 )
 def test_completion(env, line, expected):
@@ -366,3 +372,13 @@ def test_broken_roster_is_logged(env):
     assert _complete(env, "salt-ssh --roster-file={confdir}/broken-roster ") == {"'*'"}
     log = env["path"] / "state" / "salt" / "bash-completion.log"
     assert "roster is broken" in log.read_text()
+
+
+def test_ssh_functions_load_cleanly(env):
+    """
+    Loading the salt-ssh wrappers and execution modules writes nothing to
+    stderr, which would count as a failed lookup and skip the cache.
+    """
+    assert "state." in _complete(env, "salt-ssh -c {confdir} host0 sta")
+    assert not (env["path"] / "state" / "salt" / "bash-completion.log").exists()
+    assert list((env["path"] / "run").glob("salt-ssh-functions-*"))
