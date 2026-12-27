@@ -1091,39 +1091,11 @@ def workflow_config(
     ctx.info(escape(pprint.pformat(config["artifact-matrix"])))
     ctx.info(f"{'==== end artifact matrix ====':^80s}")
 
-    # Get salt releases.
-    releases = tools.utils.get_salt_releases(ctx)
-    str_releases = [str(version) for version in releases]
-    latest = str_releases[-1]
-
-    # Get testing releases.
-    parsed_salt_version = tools.utils.Version(salt_version)
-    # We want the latest 4 major versions, removing the oldest if this version is a new major
-    num_major_versions = 4
-    if parsed_salt_version.minor == 0:
-        num_major_versions = 3
-    majors = sorted(
-        list(
-            {
-                # We aren't testing upgrades from anything before 3006.0
-                # and we don't want to test 3007.? on the 3006.x branch
-                version.major
-                for version in releases
-                if version.major > 3005 and version.major <= parsed_salt_version.major
-            }
-        )
-    )[-num_major_versions:]
-    testing_releases = []
-    # Append the latest minor for each major that is older than the current version
-    for major in majors:
-        minors_of_major = [version for version in releases if version.major == major]
-        latest_minor = minors_of_major[-1]
-        # Only include versions older than current to prevent version paradox
-        # (e.g., don't test upgrading FROM 3007.10 TO 3007.9+dev)
-        if latest_minor < parsed_salt_version:
-            testing_releases.append(latest_minor)
-    str_releases = [str(version) for version in testing_releases]
-    ctx.info(f"str_releases {str_releases}")
+    # Upgrade and downgrade package tests are disabled: only master (3009,
+    # NG 4009) is built and there is no previous SaltStack NG release yet to
+    # upgrade from or downgrade to. Upstream releases report 3xxx versions and
+    # cannot stand in for one.
+    str_releases: list[str] = []
 
     pkg_test_matrix: dict[str, list] = {_: [] for _ in platforms}
 
