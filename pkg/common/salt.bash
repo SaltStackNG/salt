@@ -380,10 +380,26 @@ complete -F _saltcp salt-cp
 # ${XDG_STATE_HOME:-~/.local/state}/salt/bash-completion.log
 _salt_ssh_hosts(){
     # $1 = config dir, $2 = roster file, $3 = roster backend (may be empty)
-    local py cache_dir cache key log tmp
-    # use the interpreter Salt is installed into (onedir, venv or system)
-    py="$(head -n1 "$(command -v salt-ssh)" 2>/dev/null | sed 's/^#![[:space:]]*//')"
-    [ -x "${py%% *}" ] || py=python3
+    local py bin cache_dir cache key log tmp
+    # use the interpreter Salt is installed into: the onedir keeps it in
+    # <onedir>/bin/python3 next to the salt-ssh entry point (its scripts get
+    # a "#!/bin/sh" shebang at build time), a venv or system install names
+    # it in the shebang of salt-ssh
+    bin="$(readlink -f "$(command -v salt-ssh)" 2>/dev/null)"
+    py=""
+    if [ -n "${bin}" ]; then
+        if [ -x "${bin%/*}/bin/python3" ]; then
+            py="${bin%/*}/bin/python3"
+        elif [ -x "${bin%/*}/python3" ]; then
+            py="${bin%/*}/python3"
+        else
+            py="$(head -n1 "${bin}" 2>/dev/null | sed -n 's/^#![[:space:]]*//p')"
+            case "${py%% *}" in
+                */sh|*/bash|*/dash) py="" ;;
+            esac
+        fi
+    fi
+    [ -n "${py}" ] && [ -x "${py%% *}" ] || py=python3
 
     cache_dir="${XDG_RUNTIME_DIR:-/tmp}"
     key="$(printf '%s|%s|%s' "$1" "$2" "$3" | md5sum | cut -c1-16)"
