@@ -1,0 +1,77 @@
+---
+name: Codecov Upload
+
+# Manually upload the code coverage of a finished CI run to Codecov.
+#
+# SaltStack NG does not upload coverage automatically: the "Combine Code
+# Coverage" job of the CI workflows stores the combined XML reports as the
+# "code-coverage-xml-reports" artifact, and this workflow uploads them.
+# Requires the CODECOV_TOKEN secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        type: string
+        required: true
+        description: ID of the CI workflow run whose coverage should be uploaded
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  codecov-upload:
+    name: Upload Code Coverage To Codecov
+    runs-on: ubuntu-24.04
+    env:
+      PIP_INDEX_URL: https://pypi.org/simple
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: codecov-upload
+
+      - name: Get Coverage Reports
+        id: reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          if ! [[ "${RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "run-id must be a numeric workflow run ID, got '${RUN_ID}'" >&2
+            exit 1
+          fi
+          HEAD_SHA="$(gh run view "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --json headSha --jq .headSha)"
+          echo "head-sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" \
+            --name code-coverage-xml-reports --dir artifacts/coverage
+          ls -la artifacts/coverage/
+
+      - name: Install Codecov Uploader
+        run: |
+          # Codecov retired the ``codecovsecurity`` keybase user; the
+          # uploader signing key now lives under ``codecovsecops``.
+          # Fingerprint unchanged: 2703 4E7F DB85 0E0B BC2C  62FF 806B B28A ED77 9869.
+          curl https://keybase.io/codecovsecops/pgp_keys.asc | gpg --no-default-keyring --import
+          curl -Os https://uploader.codecov.io/latest/linux/codecov
+          curl -Os https://uploader.codecov.io/latest/linux/codecov.SHA256SUM
+          curl -Os https://uploader.codecov.io/latest/linux/codecov.SHA256SUM.sig
+          gpg --verify codecov.SHA256SUM.sig codecov.SHA256SUM
+          shasum -a 256 -c codecov.SHA256SUM
+          chmod +x codecov
+          sudo mv ./codecov /usr/local/bin/
+
+      - name: Upload Code Coverage To Codecov
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+          HEAD_SHA: ${{ steps.reports.outputs.head-sha }}
+        run: |
+          tools ci upload-coverage --commit-sha="${HEAD_SHA}" artifacts/coverage/

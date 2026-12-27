@@ -401,8 +401,20 @@
         run: |
           nox --force-color -e create-xml-coverage-reports
 
+      - name: Upload Code Coverage XML Reports
+        # SaltStack NG uploads to Codecov manually from these reports, see
+        # .github/workflows/codecov-upload.yml
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: code-coverage-xml-reports
+          path: artifacts/coverage/*.xml
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload Code Coverage To Codecov
-        if: ${{ ! github.event.repository.private && ! github.event.repository.fork }}
+        # Only upstream Salt uploads automatically, SaltStack NG uses the
+        # manual Codecov Upload workflow instead
+        if: ${{ github.repository == 'saltstack/salt' && ! github.event.repository.private && ! github.event.repository.fork }}
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         run: |
