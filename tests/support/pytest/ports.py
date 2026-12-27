@@ -47,6 +47,8 @@ import time
 import filelock
 import psutil
 
+import salt.utils.files
+
 log = logging.getLogger(__name__)
 
 DEFAULT_LOW_PORT = 20000
@@ -61,7 +63,7 @@ _installed = False
 def _ephemeral_low_port():
     if sys.platform.startswith("linux"):
         try:
-            with open(
+            with salt.utils.files.fopen(
                 "/proc/sys/net/ipv4/ip_local_port_range", encoding="utf-8"
             ) as rfh:
                 return int(rfh.read().split()[0])

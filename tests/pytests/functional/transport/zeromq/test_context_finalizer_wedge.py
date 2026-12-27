@@ -145,7 +145,8 @@ def _run_bounded(thunk, timeout_s: float):
         try:
             thunk()
             gc.collect()
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-except
+            # Re-raised in the calling thread below
             errors.append(exc)
         finally:
             done.set()
@@ -202,7 +203,8 @@ def _build_ioloop_probe(leak_fn):
                 try:
                     leak_fn()
                     gc.collect()
-                except Exception as exc:
+                except Exception as exc:  # pylint: disable=broad-except
+                    # Re-raised by the probe coroutine below
                     heartbeat["error"] = exc
                 finally:
                     callback_done.set()
