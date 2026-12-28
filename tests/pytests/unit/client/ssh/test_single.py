@@ -1,5 +1,6 @@
 import importlib
 import logging
+import os
 import re
 from textwrap import dedent
 
@@ -1839,6 +1840,127 @@ def test_run_wfunc_thin_returns_error_when_opts_pkg_fails(opts, target, tmp_path
 
     assert retcode == 1
     assert "_error" in ret
+
+
+# ---------------------------------------------------------------------------
+# _run_wfunc_thin: ssh_minion_opts_cache
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def wfunc_opts(opts, tmp_path):
+    opts["cachedir"] = str(tmp_path / "cache")
+    opts["thin_dir"] = str(tmp_path / "thin")
+    opts["file_roots"] = {"base": [str(tmp_path / "srv")]}
+    opts["pillar_roots"] = {"base": [str(tmp_path / "pillar")]}
+    opts["ext_pillar"] = []
+    opts["extension_modules"] = str(tmp_path / "extmods")
+    opts["module_dirs"] = []
+    opts["_ssh_version"] = (0, 0, 0)
+    opts["master_tops"] = {}
+    opts["argv"] = ["test.ping"]
+    return opts
+
+
+def _run_wfunc_thin_times(opts, target, tmp_path, runs):
+    """
+    Run ``Single._run_wfunc_thin`` ``runs`` times, each with a new ``Single``
+    like separate salt-ssh invocations, and return the ``test.opts_pkg`` mock.
+    """
+    opts_pkg = MagicMock(side_effect=lambda: {"grains": {"os": "Linux"}})
+    wrapper = MagicMock()
+    wrapper.__getitem__ = MagicMock(
+        side_effect=lambda fun: opts_pkg if fun == "test.opts_pkg" else MagicMock()
+    )
+    pillar = MagicMock()
+    pillar.compile_pillar.return_value = {}
+
+    with patch("salt.client.ssh.wrapper.FunctionWrapper", return_value=wrapper), patch(
+        "salt.pillar.Pillar", return_value=pillar
+    ), patch(
+        "salt.loader.ssh_wrapper",
+        return_value={"test.ping": MagicMock(return_value=True)},
+    ):
+        for _ in range(runs):
+            fsclient = MagicMock()
+            fsclient.opts = {"cachedir": opts["cachedir"]}
+            single = ssh.Single(
+                opts,
+                opts["argv"],
+                "localhost",
+                mods={},
+                fsclient=fsclient,
+                thin=str(tmp_path / "thin.tgz"),
+                mine=False,
+                **target,
+            )
+            single.context = {"master_opts": opts}
+            single._run_wfunc_thin()
+    return opts_pkg
+
+
+@pytest.mark.skipif(not ssh.HAS_FCNTL, reason="The minion opts cache needs fcntl")
+def test_run_wfunc_thin_ssh_minion_opts_cache_skips_opts_pkg(
+    wfunc_opts, target, tmp_path
+):
+    """
+    With ``ssh_minion_opts_cache`` set, a second run within the timeout reads
+    the ``test.opts_pkg`` result from the cache instead of contacting the
+    target again.
+    """
+    wfunc_opts["ssh_minion_opts_cache"] = 3600
+
+    opts_pkg = _run_wfunc_thin_times(wfunc_opts, target, tmp_path, runs=2)
+
+    assert opts_pkg.call_count == 1
+    cache_file = tmp_path / "cache" / "minions" / "localhost" / "ssh_test_opts_pkg.p"
+    assert cache_file.is_file()
+
+
+def test_run_wfunc_thin_without_ssh_minion_opts_cache_calls_opts_pkg(
+    wfunc_opts, target, tmp_path
+):
+    """Without ``ssh_minion_opts_cache`` every run contacts the target."""
+    opts_pkg = _run_wfunc_thin_times(wfunc_opts, target, tmp_path, runs=2)
+
+    assert opts_pkg.call_count == 2
+    assert not (tmp_path / "cache" / "minions" / "localhost").exists()
+
+
+@pytest.mark.skipif(not ssh.HAS_FCNTL, reason="The minion opts cache needs fcntl")
+def test_run_wfunc_thin_refresh_cache_bypasses_ssh_minion_opts_cache(
+    wfunc_opts, target, tmp_path
+):
+    """``refresh_cache`` makes every run contact the target despite the cache."""
+    wfunc_opts["ssh_minion_opts_cache"] = 3600
+    wfunc_opts["refresh_cache"] = True
+
+    opts_pkg = _run_wfunc_thin_times(wfunc_opts, target, tmp_path, runs=2)
+
+    assert opts_pkg.call_count == 2
+
+
+def test_run_wfunc_thin_minion_cachedir_created_concurrently(
+    wfunc_opts, target, tmp_path
+):
+    """
+    A minion cache directory created by a concurrent run between the
+    existence check and the creation must not fail the run.
+    """
+    minion_cachedir = tmp_path / "cache" / "minions" / "localhost"
+    minion_cachedir.mkdir(parents=True)
+    real_isdir = os.path.isdir
+
+    def _isdir(path):
+        # Pretend the directory did not exist yet when checked.
+        if str(path) == str(minion_cachedir):
+            return False
+        return real_isdir(path)
+
+    with patch("os.path.isdir", side_effect=_isdir):
+        opts_pkg = _run_wfunc_thin_times(wfunc_opts, target, tmp_path, runs=1)
+
+    assert opts_pkg.call_count == 1
 
 
 # ---------------------------------------------------------------------------
