@@ -11,6 +11,7 @@ Tests cover:
 """
 
 import copy
+import json
 import sys
 import threading
 
@@ -719,6 +720,47 @@ class TestOptsDictDeepCopy:
         assert copied["grains"]["cpus"] == 4
         assert copied["pillar"]["app"] == "data"
         assert copied["test"] is False
+
+    def test_deepcopy_json_serializable(self):
+        """Test that json.dumps() sees the data of a deepcopy.
+
+        The C JSON encoder returns ``{}`` for a dict subclass whose
+        underlying dict storage is empty, without calling items().
+        """
+        opts = OptsDict.from_dict(
+            {"grains": {"os": "Linux"}, "test": False}, name="test"
+        )
+
+        copied = copy.deepcopy(opts)
+
+        assert json.loads(json.dumps(copied)) == {
+            "grains": {"os": "Linux"},
+            "test": False,
+        }
+
+    def test_deepcopy_of_child_json_serializable(self):
+        """Test that json.dumps() sees inherited and local keys of a copied child."""
+        parent = OptsDict.from_dict({"a": 1, "b": 2}, name="parent")
+        child = OptsDict.from_parent(parent, name="child")
+        child["b"] = 20
+        child["c"] = 3
+
+        copied = copy.deepcopy(child)
+
+        assert json.loads(json.dumps(copied)) == {"a": 1, "b": 20, "c": 3}
+
+    def test_deepcopy_nested_in_pillar_json_serializable(self):
+        """Test JSON of opts whose pillar embeds a deepcopy of the opts.
+
+        This happens when an ext_pillar returns ``__opts__`` into pillar
+        data; salt-ssh sends the pillar to the target as JSON.
+        """
+        opts = OptsDict.from_dict({"id": "minion", "pillar": {}}, name="test")
+        opts["pillar"] = {"opts": copy.deepcopy(opts)}
+
+        data = json.loads(json.dumps(opts["pillar"]))
+
+        assert data == {"opts": {"id": "minion", "pillar": {}}}
 
     def test_deepcopy_multiple_copies(self):
         """Test creating multiple deepcopies (e.g., multi-master scenario)."""

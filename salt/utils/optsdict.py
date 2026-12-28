@@ -1089,6 +1089,10 @@ class OptsDict(dict):
         # Deep copy the flat dict to ensure full independence
         copied = copy.deepcopy(flat, memo)
         result._base = copied
+        # Fill the underlying dict storage too: C-level consumers such as the
+        # json encoder see an empty storage as an empty dict without calling
+        # items().
+        dict.update(result, copied)
         return result
 
     def __eq__(self, other):
