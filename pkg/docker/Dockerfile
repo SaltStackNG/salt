@@ -2,13 +2,17 @@
 #
 # SaltStack NG container image: every Salt component (salt-call, salt-master,
 # salt-minion, salt-ssh, salt-api, salt-cloud, ...) installed from source.
+#
+# A development build of the current checkout: the published images are
+# built from the Salt onedir instead, see pkg/images/ and
+# .github/workflows/docker-image.yml.
 # The command chooses the role, e.g.:
 #
 #   docker run --rm -v ./states:/srv/salt IMAGE salt-call --local state.apply
 #   docker run -d -p 4505:4505 -p 4506:4506 IMAGE salt-master
 #   docker run -d IMAGE salt-minion
 #
-# Build from the repository root (see .github/workflows/docker-image.yml):
+# Build from the repository root:
 #
 #   docker build -f pkg/docker/Dockerfile \
 #     --build-arg SALT_VERSION="$(python3 salt/version.py)" \

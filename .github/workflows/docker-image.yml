@@ -1,21 +1,38 @@
 ---
 name: Docker Image
 
-# Manually build the SaltStack NG container image (pkg/docker/Dockerfile),
-# smoke test it and optionally push it to the GitHub Container Registry as
-# ghcr.io/<owner>/salt:<NG version>.
+# Manually build the SaltStack NG container images described by
+# pkg/images/images.yml from the Salt onedir, for every selected OS and
+# architecture on native runners, smoke test them and optionally push them
+# to the GitHub Container Registry as one multi-arch image per OS:
+#
+#   ghcr.io/<owner>/salt:<NG version>-<os>
+#   ghcr.io/<owner>/salt:<NG version>   (the default OS of the catalog)
+#   ghcr.io/<owner>/salt:latest         (the default OS, only with `latest`)
 
 on:
   workflow_dispatch:
     inputs:
+      os:
+        type: string
+        default: all
+        description: Comma separated operating systems from pkg/images/images.yml, or all
+      arch:
+        type: choice
+        default: all
+        options:
+          - all
+          - x86_64
+          - arm64
+        description: Architecture to build
       push:
         type: boolean
         default: false
-        description: Push the image to ghcr.io
+        description: Push the images to ghcr.io
       latest:
         type: boolean
         default: false
-        description: Also tag the pushed image as latest
+        description: Also tag the pushed default OS image as latest
 
 permissions:
   contents: read
@@ -24,63 +41,175 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  COLUMNS: 190
+  # Same seed as ci.yml, so the onedir build reuses its relenv and dependency caches
+  CACHE_SEED: SEED-4
+  PIP_INDEX_URL: ${{ vars.PIP_INDEX_URL }}
+  PIP_TRUSTED_HOST: ${{ vars.PIP_TRUSTED_HOST }}
+  PIP_EXTRA_INDEX_URL: ${{ vars.PIP_EXTRA_INDEX_URL }}
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
 jobs:
-  docker-image:
-    name: Build Docker Image
+  prepare:
+    name: Prepare
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      cache-seed: ${{ steps.set-cache-seed.outputs.cache-seed }}
+      salt-version: ${{ steps.setup-salt-version.outputs.salt-version }}
+      ng-version: ${{ steps.setup-salt-version.outputs.ng-version }}
+      image: ${{ steps.image.outputs.image }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      os: ${{ steps.matrix.outputs.os }}
+      onedir-matrix: ${{ steps.matrix.outputs.onedir-matrix }}
+      linux-arm-runner: ${{ steps.matrix.outputs.linux-arm-runner }}
+      relenv-version: ${{ steps.matrix.outputs.relenv-version }}
+      python-version: ${{ steps.matrix.outputs.python-version }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0  # Full clone to also get the tags to get the right salt version
 
-      - name: Define Versions
-        id: versions
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: ${{ env.CACHE_SEED }}
+
+      - name: Set Cache Seed Output
+        id: set-cache-seed
         run: |
-          SALT_VERSION="$(python3 salt/version.py)"
-          NG_VERSION="$(python3 salt/version.py --ng)"
-          # Docker tags allow [A-Za-z0-9_.-] only, so dev versions like
-          # 4009.0.0+12.gabcdef0 become 4009.0.0-12.gabcdef0
-          IMAGE_TAG="${NG_VERSION//+/-}"
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salt"
-          {
-            echo "salt-version=${SALT_VERSION}"
-            echo "ng-version=${NG_VERSION}"
-            echo "image=${IMAGE}"
-            echo "image-tag=${IMAGE_TAG}"
-          } >> "$GITHUB_OUTPUT"
-          echo "Building ${IMAGE}:${IMAGE_TAG} (salt ${SALT_VERSION}, SaltStack NG ${NG_VERSION})"
+          tools ci define-cache-seed "${CACHE_SEED}"
+
+      - name: Setup Salt Version
+        id: setup-salt-version
+        uses: ./.github/actions/setup-salt-version
+        with:
+          salt-version: ""
+          validate-version: true
+
+      - name: Define Image Name
+        id: image
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/salt" >> "$GITHUB_OUTPUT"
+
+      - name: Generate The Build Matrix
+        id: matrix
+        env:
+          IMAGES_OS: ${{ inputs.os }}
+          IMAGES_ARCH: ${{ inputs.arch }}
+        run: |
+          tools images matrix --os "${IMAGES_OS}" --arch "${IMAGES_ARCH}"
+
+  build-source-tarball:
+    name: Build Source Tarball
+    needs:
+      - prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: ${{ needs.prepare.outputs.cache-seed }}-build
+
+      - name: Setup Salt Version
+        uses: ./.github/actions/setup-salt-version
+        with:
+          salt-version: "${{ needs.prepare.outputs.salt-version }}"
+
+      # Unlike ci.yml, no release patch and no man pages: the onedir needs neither
+      - name: Create Source Tarball
+        env:
+          SALT_VERSION: "${{ needs.prepare.outputs.salt-version }}"
+        run: |
+          tools pkg source-tarball
+
+      - name: Upload Source Tarball as an Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: salt-${{ needs.prepare.outputs.salt-version }}.tar.gz
+          path: dist/salt-*.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  build-salt-onedir:
+    name: Build Salt Onedir
+    needs:
+      - prepare
+      - build-source-tarball
+    uses: ./.github/workflows/build-salt-onedir.yml
+    with:
+      cache-seed: ${{ needs.prepare.outputs.cache-seed }}
+      salt-version: "${{ needs.prepare.outputs.salt-version }}"
+      relenv-version: "${{ needs.prepare.outputs.relenv-version }}"
+      python-version: "${{ needs.prepare.outputs.python-version }}"
+      ci-python-version: "3.14"
+      matrix: ${{ needs.prepare.outputs.onedir-matrix }}
+      linux_arm_runner: ${{ needs.prepare.outputs.linux-arm-runner }}
+
+  build-images:
+    name: Image ${{ matrix.os }} ${{ matrix.arch }}
+    needs:
+      - prepare
+      - build-salt-onedir
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: ${{ needs.prepare.outputs.cache-seed }}|docker-image
+
+      - name: Download Onedir Tarball
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: salt-${{ needs.prepare.outputs.salt-version }}-onedir-linux-${{ matrix.arch }}.tar.xz
+          path: artifacts/
+
+      # A BuildKit container builder: the image is built once for the smoke
+      # test and, from its cache, again to push it by digest
+      - name: Set Up Docker Buildx
+        run: |
+          docker buildx create --name salt-images --driver docker-container --bootstrap --use
 
       - name: Build Image
+        id: build
         env:
-          SALT_VERSION: ${{ steps.versions.outputs.salt-version }}
-          NG_VERSION: ${{ steps.versions.outputs.ng-version }}
-          IMAGE_REF: ${{ steps.versions.outputs.image }}:${{ steps.versions.outputs.image-tag }}
+          IMAGES_OS: ${{ matrix.os }}
+          IMAGES_ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          ONEDIR: artifacts/salt-${{ needs.prepare.outputs.salt-version }}-onedir-linux-${{ matrix.arch }}.tar.xz
         run: |
-          DOCKER_BUILDKIT=1 docker build \
-            --file pkg/docker/Dockerfile \
-            --build-arg SALT_VERSION="${SALT_VERSION}" \
-            --build-arg NG_VERSION="${NG_VERSION}" \
-            --tag "${IMAGE_REF}" \
-            .
+          tools images build --os "${IMAGES_OS}" --arch "${IMAGES_ARCH}" --onedir "${ONEDIR}" --image "${IMAGE}"
 
       - name: Smoke Test Image
         env:
-          IMAGE_REF: ${{ steps.versions.outputs.image }}:${{ steps.versions.outputs.image-tag }}
-          NG_VERSION: ${{ steps.versions.outputs.ng-version }}
+          IMAGE_REF: ${{ steps.build.outputs.image-ref }}
         run: |
-          docker run --rm "${IMAGE_REF}" salt-call --version | tee version.txt
-          grep -F "SaltStack NG ${NG_VERSION}" version.txt
-          docker run --rm "${IMAGE_REF}" salt-call --local test.ping
-          for binary in salt-master salt-minion salt-ssh salt-api salt-cloud salt-key salt-run; do
-            docker run --rm "${IMAGE_REF}" "${binary}" --version
-          done
-          mkdir -p smoke-states
-          printf 'smoke-file:\n  file.managed:\n    - name: /tmp/smoke\n    - contents: ok\n' > smoke-states/smoke.sls
-          docker run --rm -v "${PWD}/smoke-states:/srv/salt:ro" "${IMAGE_REF}" \
-            salt-call --local --retcode-passthrough state.apply smoke
+          tools images smoke-test "${IMAGE_REF}"
 
       - name: Log In To GitHub Container Registry
         if: ${{ inputs.push }}
@@ -90,15 +219,85 @@ jobs:
         run: |
           echo "${GITHUB_TOKEN}" | docker login ghcr.io --username "${REGISTRY_USER}" --password-stdin
 
-      - name: Push Image
+      - name: Push Image By Digest
+        id: push
         if: ${{ inputs.push }}
         env:
-          IMAGE: ${{ steps.versions.outputs.image }}
-          IMAGE_TAG: ${{ steps.versions.outputs.image-tag }}
+          IMAGES_OS: ${{ matrix.os }}
+          IMAGES_ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          ONEDIR: artifacts/salt-${{ needs.prepare.outputs.salt-version }}-onedir-linux-${{ matrix.arch }}.tar.xz
+        run: |
+          tools images build --os "${IMAGES_OS}" --arch "${IMAGES_ARCH}" --onedir "${ONEDIR}" --image "${IMAGE}" --push-by-digest
+
+      - name: Export Digest
+        if: ${{ inputs.push }}
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+
+      - name: Upload Digest
+        if: ${{ inputs.push }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: digests-${{ matrix.os }}-${{ matrix.arch }}
+          path: digests/*
+          retention-days: 1
+          if-no-files-found: error
+
+  merge-manifests:
+    name: Manifest ${{ matrix.os }}
+    if: ${{ inputs.push }}
+    needs:
+      - prepare
+      - build-images
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.prepare.outputs.os) }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Python Tools Scripts
+        uses: ./.github/actions/setup-python-tools-scripts
+        with:
+          cache-prefix: ${{ needs.prepare.outputs.cache-seed }}|docker-image
+
+      - name: Download Digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: digests-${{ matrix.os }}-*
+          path: digests/
+          merge-multiple: true
+
+      - name: Log In To GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          echo "${GITHUB_TOKEN}" | docker login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+
+      - name: Create Manifest Lists
+        env:
+          IMAGES_OS: ${{ matrix.os }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          NG_VERSION: ${{ needs.prepare.outputs.ng-version }}
           PUSH_LATEST: ${{ inputs.latest }}
         run: |
-          docker push "${IMAGE}:${IMAGE_TAG}"
+          LATEST=()
           if [ "${PUSH_LATEST}" = "true" ]; then
-            docker tag "${IMAGE}:${IMAGE_TAG}" "${IMAGE}:latest"
-            docker push "${IMAGE}:latest"
+            LATEST=(--latest)
           fi
+          tools images merge --os "${IMAGES_OS}" --digests-dir digests --ng-version "${NG_VERSION}" \
+            --image "${IMAGE}" "${LATEST[@]}"
