@@ -131,7 +131,6 @@ execution modules
     minion
     mod_random
     mount
-    mysql
     nacl
     napalm_bgp
     napalm_formula

@@ -72,12 +72,6 @@ nodegroups:
   list_group2: N@list_nodegroup
 
 
-mysql.host: localhost
-mysql.user: 'salt'
-mysql.pass: 'salt'
-mysql.db: 'salt'
-mysql.port: 3306
-
 libcloud_dns:
   profile_test1:
     driver: cloudflare

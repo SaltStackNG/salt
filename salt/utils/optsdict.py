@@ -834,11 +834,11 @@ class OptsDict(dict):
         masking, which broke the ``dict.pop`` contract (the key was still
         visible afterwards). Callers that use ``opts.pop("x")`` to both read
         and delete a key would then see it come back during later iteration;
-        for example ``salt.cache.mysql_cache._init_client`` relies on pop()
-        actually removing ``mysql.*`` entries so that a follow-up
-        ``for k in opts: if k.startswith("mysql."):`` loop does not re-emit
-        them as connection kwargs (``table_name``, ``fresh_connection``, ...)
-        that ``MySQLdb.connect`` then rejects with
+        for example the MySQL cache driver (now in the ``saltext-mysql``
+        extension) relies on pop() actually removing ``mysql.*`` entries so
+        that a follow-up ``for k in opts: if k.startswith("mysql."):`` loop
+        does not re-emit them as connection kwargs (``table_name``,
+        ``fresh_connection``, ...) that ``MySQLdb.connect`` then rejects with
         ``TypeError: Connection.__init__() got an unexpected keyword
         argument 'table_name'``.
         """

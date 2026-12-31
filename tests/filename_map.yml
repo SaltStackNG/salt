@@ -128,7 +128,6 @@ salt/cache/*:
   - pytests.integration.cache.test_etcd3_cache
   - pytests.functional.cache.test_localfs
   - pytests.functional.cache.test_memcache
-  - pytests.functional.cache.test_mysql
   - pytests.functional.cache.test_redis
 
 salt/utils/etcd_util.py:
