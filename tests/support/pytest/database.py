@@ -49,7 +49,7 @@ def database_backend(request, salt_factories):
         with make_postgresql_backend(salt_factories, docker_image) as container:
             yield container
     elif backend_type in ("mysql-server", "percona", "mariadb"):
-        with make_mysql_backend(salt_factories, docker_image, request) as container:
+        with make_mysql_backend(salt_factories, docker_image) as container:
             yield container
     elif backend_type == "sqlite":
         # just a stub to make sqlite act the same as ms/pg
@@ -365,20 +365,14 @@ def make_postgresql_backend(salt_factories, postgresql_image):
 
 
 @contextmanager
-def make_mysql_backend(salt_factories, mysql_image, request):
-    # modules.test_mysql explicitly expects no database pre-created
+def make_mysql_backend(salt_factories, mysql_image):
     mysql_combo = DatabaseCombo(
         name=mysql_image.name,
         dialect="mysql",
         version=mysql_image.tag,
         user="salt-mysql-user",
         passwd="Pa55w0rd!",
-        database=(
-            None
-            # the mysql module test expects no database
-            if request.module.__name__ == "tests.pytests.functional.modules.test_mysql"
-            else "salt"
-        ),
+        database="salt",
         container_id=mysql_image.container_id,
     )
 

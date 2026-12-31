@@ -1208,8 +1208,8 @@ def test_pop_removes_parent_chain_key():
     checks or another ``pop`` call.
 
     Regression test for a copy-on-write bug that left popped keys
-    resurrected from the parent; ``salt.cache.mysql_cache._init_client``
-    relies on ``opts.pop("mysql.table_name", ...)`` actually deleting the
+    resurrected from the parent; the MySQL cache driver's ``_init_client``
+    (now in the ``saltext-mysql`` extension) relies on ``opts.pop("mysql.table_name", ...)`` actually deleting the
     key so that a later ``for k in opts: if k.startswith("mysql.")`` loop
     does not re-emit it as a ``table_name`` kwarg to ``MySQLdb.connect``.
     """
@@ -1274,8 +1274,8 @@ def test_pop_local_only_key_still_deletes():
 
 def test_mysql_cache_pop_pattern():
     """
-    End-to-end simulation of the failing ``mysql_cache._init_client``
-    pattern on an OptsDict tree: deepcopy parent, pop the known keys,
+    End-to-end simulation of the failing MySQL cache ``_init_client``
+    pattern (the driver now lives in the ``saltext-mysql`` extension) on an OptsDict tree: deepcopy parent, pop the known keys,
     then iterate remaining ``mysql.*`` keys. The iteration must not see
     any of the popped keys.
     """

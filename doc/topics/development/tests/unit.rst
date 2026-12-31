@@ -23,8 +23,8 @@ external dependencies is not worth the effort of mocking those dependencies.
 
 In these cases, requiring an external library to be installed on the
 system before running the test file is a useful way to strike this balance.
-For example, the unit tests for the MySQL execution module require the
-presence of the MySQL python bindings on the system running the test file
+For example, the unit tests for the GPG execution module require the
+presence of the ``python-gnupg`` library on the system running the test file
 before proceeding to run the tests.
 
 Overly detailed mocking can also result in decreased test readability and
