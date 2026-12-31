@@ -92,7 +92,7 @@ class KeyCLI:
         else:
             self.client = salt.wheel.WheelClient(opts)
         # instantiate the key object for masterless mode
-        if not opts.get("eauth") and not opts.get("client_auth"):
+        if not self._is_remote(opts):
             self.key = get_key(opts)
             self.master_key = MasterKey(opts)
             self.client_key = ClientKey(opts)
@@ -102,6 +102,24 @@ class KeyCLI:
             self.client_key = ClientKey
 
         self.auth = {}
+
+    @staticmethod
+    def _is_remote(opts):
+        """
+        Return True when key commands must go to the master over the wheel
+        client instead of reading the local ``pki_dir``.
+
+        ``__role=client`` comes from ``/etc/salt/client``: the local
+        ``pki_dir`` holds the client's own identity, never the master's
+        keys, so a client-role ``KeyCLI`` is always remote, whatever
+        ``client_auth`` says.  On the master host, eauth also goes through
+        the wheel client.
+        """
+        return (
+            opts.get("__role") == "client"
+            or bool(opts.get("eauth"))
+            or bool(opts.get("client_auth"))
+        )
 
     def destroy(self):
         """
@@ -225,7 +243,11 @@ class KeyCLI:
         # authorization source.  When both are configured, we still need
         # to collect eauth creds so the master's stacked PKI+eauth
         # check receives them.
-        if self.opts.get("client_auth") and not self.opts.get("eauth"):
+        # A client-role KeyCLI without eauth authenticates the same way:
+        # the master-local root key does not exist on a workstation.
+        if not self.opts.get("eauth") and (
+            self.opts.get("client_auth") or self.opts.get("__role") == "client"
+        ):
             # Pure PKI identity -- no credentials needed in low dict.
             pass
         elif self.opts["eauth"]:
@@ -301,7 +323,7 @@ class KeyCLI:
         return args, kwargs
 
     def _run_cmd(self, cmd, args=None):
-        if not self.opts.get("eauth") and not self.opts.get("client_auth"):
+        if not self._is_remote(self.opts):
             # Route to the right Key subclass:
             #   - ``_client`` suffix     -> ClientKey  (upstream remote-CLI scope)
             #   - ``master_scope`` flag  -> MasterKey  (master-topology peer scope)

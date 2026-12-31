@@ -127,3 +127,63 @@ def test_key_cli_context_does_not_destroy_key_class_for_eauth():
 
     with key_cli:
         pass
+
+
+@pytest.fixture
+def client_role_key_cli():
+    """
+    A ``KeyCLI`` built from remote-client opts (``__role=client``) with
+    ``client_auth`` off and no eauth, with every local key backend and
+    the master key lookup replaced by mocks.
+    """
+    opts = {"__role": "client", "client_auth": False, "eauth": ""}
+    remote_client = MagicMock()
+
+    def list_all():
+        pass
+
+    remote_client.functions = {"key.list_all": list_all}
+    remote_client.cmd_sync.return_value = {"data": {"return": {"minions": ["node-1"]}}}
+    with patch("salt.wheel.RemoteWheelClient", return_value=remote_client), patch(
+        "salt.key.get_key"
+    ) as get_key, patch("salt.key.MasterKey") as master_key, patch(
+        "salt.key.ClientKey"
+    ) as client_key, patch(
+        "salt.utils.master.get_master_key"
+    ) as get_master_key:
+        key_cli = salt.key.KeyCLI(opts)
+        yield key_cli, remote_client, {
+            "get_key": get_key,
+            "MasterKey": master_key,
+            "ClientKey": client_key,
+            "get_master_key": get_master_key,
+        }
+
+
+def test_key_cli_client_role_builds_no_local_keys(client_role_key_cli):
+    """
+    A client-role ``KeyCLI`` must not open the local ``pki_dir``: it holds
+    the client's identity, not the master's minion keys.
+    """
+    key_cli, remote_client, mocks = client_role_key_cli
+    assert key_cli.client is remote_client
+    mocks["get_key"].assert_not_called()
+    mocks["MasterKey"].assert_not_called()
+    mocks["ClientKey"].assert_not_called()
+
+
+def test_key_cli_client_role_sends_request_to_master(client_role_key_cli):
+    """
+    With ``__role=client`` the command goes to the master through
+    ``RemoteWheelClient`` even when ``client_auth`` is off, and the
+    master-local root key is never read.
+    """
+    key_cli, remote_client, mocks = client_role_key_cli
+    ret = key_cli._run_cmd("list_all")
+    assert ret == {"minions": ["node-1"]}
+    remote_client.cmd_sync.assert_called_once()
+    low = remote_client.cmd_sync.call_args.args[0]
+    assert low["fun"] == "key.list_all"
+    assert "key" not in low
+    assert "user" not in low
+    mocks["get_master_key"].assert_not_called()
