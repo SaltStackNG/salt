@@ -628,8 +628,6 @@ sqlalchemy==2.1.8
     # via
     #   -r requirements/static/ci/common.txt
     #   alembic
-sqlparse==0.5.5
-    # via -r requirements/static/ci/common.txt
 strict-rfc3339==0.7
     # via -r requirements/static/ci/common.txt
 tempora==5.8.1

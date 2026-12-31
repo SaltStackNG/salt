@@ -757,6 +757,10 @@ s3transfer==0.18.0
     # via
     #   -c requirements/static/ci/py3.14/linux.lock
     #   boto3
+saltext-mysql @ https://github.com/SaltStackNG/saltext-mysql/releases/download/v1.1.2/saltext_mysql-1.1.2-py3-none-any.whl#sha256=312cf059762802330f82bf119a3c6d61d4ecca61ac27db2405001e666006bfe2
+    # via
+    #   -c requirements/static/pkg/py3.14/linux.lock
+    #   -r requirements/static/pkg/linux.txt
 scp==0.15.0
     # via
     #   -c requirements/static/ci/py3.14/linux.lock
@@ -806,10 +810,10 @@ sqlalchemy==2.1.8
     #   -c requirements/static/ci/py3.14/linux.lock
     #   -r requirements/static/ci/common.txt
     #   alembic
-sqlparse==0.5.5
+sqlparse==0.6.1
     # via
-    #   -c requirements/static/ci/py3.14/linux.lock
-    #   -r requirements/static/ci/common.txt
+    #   -c requirements/static/pkg/py3.14/linux.lock
+    #   saltext-mysql
 strict-rfc3339==0.7
     # via
     #   -c requirements/static/ci/py3.14/linux.lock

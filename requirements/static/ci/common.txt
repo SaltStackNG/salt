@@ -60,7 +60,6 @@ pyinotify>=0.9.6; sys_platform != 'win32' and sys_platform != 'darwin' and platf
 pyvmomi
 rfc3339-validator>=0.1.4
 rfc3987
-sqlparse>=0.5.5
 strict_rfc3339>=0.7
 textfsm
 toml

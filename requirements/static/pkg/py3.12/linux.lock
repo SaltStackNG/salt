@@ -211,6 +211,8 @@ requests==2.34.2
     #   opentelemetry-exporter-otlp-proto-http
 rich==15.0.0
     # via typer
+saltext-mysql @ https://github.com/SaltStackNG/saltext-mysql/releases/download/v1.1.2/saltext_mysql-1.1.2-py3-none-any.whl#sha256=312cf059762802330f82bf119a3c6d61d4ecca61ac27db2405001e666006bfe2
+    # via -r requirements/static/pkg/linux.txt
 setproctitle==1.3.7
     # via
     #   -r requirements/base.txt
@@ -225,6 +227,8 @@ six==1.16.0
     # via python-dateutil
 smmap==5.0.2
     # via gitdb
+sqlparse==0.6.1
+    # via saltext-mysql
 tempora==5.3.0
     # via portend
 timelib==0.3.0

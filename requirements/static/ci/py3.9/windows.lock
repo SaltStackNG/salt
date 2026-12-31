@@ -569,8 +569,6 @@ sqlalchemy==2.0.57
     # via
     #   -r requirements/static/ci/common.txt
     #   alembic
-sqlparse==0.5.5
-    # via -r requirements/static/ci/common.txt
 sspilib==0.5.0
     # via pyspnego
 strict-rfc3339==0.7
