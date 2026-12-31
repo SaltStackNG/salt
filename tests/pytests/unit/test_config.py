@@ -134,3 +134,49 @@ def test_client_config_neither_port_set_uses_defaults(tmp_path):
     opts = salt.config.client_config(str(master_path))
     assert opts["ret_port"] == 4506
     assert "master_port" not in opts
+
+
+# ---------------------------------------------------------------------------
+# client_config: client_auth default
+#
+# ``/etc/salt/client`` identifies a remote PKI client, so ``client_auth``
+# defaults to True unless the operator sets it -- in the client file or in
+# a file it includes.  The master defaults carry ``client_auth: False``,
+# which must not count as an operator setting.
+# ---------------------------------------------------------------------------
+
+
+def test_client_config_client_auth_defaults_to_true(tmp_path):
+    master_path = _write_client_config(tmp_path, "master: salt.example.com\n")
+    opts = salt.config.client_config(str(master_path))
+    assert opts["__role"] == "client"
+    assert opts["client_auth"] is True
+
+
+def test_client_config_client_auth_false_in_client_file(tmp_path):
+    master_path = _write_client_config(
+        tmp_path, "master: salt.example.com\nclient_auth: false\n"
+    )
+    opts = salt.config.client_config(str(master_path))
+    assert opts["client_auth"] is False
+
+
+def test_client_config_client_auth_false_in_include(tmp_path):
+    master_path = _write_client_config(
+        tmp_path, "master: salt.example.com\ninclude: client.d/*.conf\n"
+    )
+    include_dir = master_path.parent / "client.d"
+    include_dir.mkdir()
+    (include_dir / "auth.conf").write_text("client_auth: false\n")
+    opts = salt.config.client_config(str(master_path))
+    assert opts["client_auth"] is False
+
+
+def test_client_config_without_client_file_disables_client_auth(tmp_path):
+    conf_dir = tmp_path / "etc_salt"
+    conf_dir.mkdir()
+    master_path = conf_dir / "master"
+    master_path.write_text("")
+    opts = salt.config.client_config(str(master_path))
+    assert opts.get("__role") != "client"
+    assert opts["client_auth"] is False

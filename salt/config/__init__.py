@@ -5273,11 +5273,16 @@ def client_config(path, env_var="SALT_CLIENT_CONFIG", defaults=None, profile=Non
         # Use dedicated client config.  Mark the opts so downstream dispatch
         # (``salt`` / ``salt-run`` / ``salt-key``) selects the RemoteClient
         # path without needing a user-facing flag.
-        opts.update(master_config(client_config_path, defaults=defaults))
-        opts["__role"] = "client"
         # client_auth defaults to True for /etc/salt/client (PKI client
         # identity).  Operators can opt into eauth-only mode by setting
-        # ``client_auth: False`` in their client config.
+        # ``client_auth: False`` in their client config or a file it
+        # includes.  The master defaults carry ``client_auth: False``, so
+        # drop it before merging; otherwise it is always present and the
+        # True default below never applies.
+        client_defaults = dict(defaults)
+        client_defaults.pop("client_auth", None)
+        opts.update(master_config(client_config_path, defaults=client_defaults))
+        opts["__role"] = "client"
         if "client_auth" not in opts:
             opts["client_auth"] = True
         # ``master_port`` is the minion-side spelling for "the port to
