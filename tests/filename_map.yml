@@ -105,14 +105,6 @@ salt/(states|modules)/.*postgres.py:
   - pytests.unit.states.postgresql.test_user
   - unit.states.test_postgres_default_privileges
 
-salt/modules/rabbitmq.py:
-  - pytests.unit.states.rabbitmq.test_cluster
-  - pytests.unit.states.rabbitmq.test_plugin
-  - pytests.unit.states.rabbitmq.test_policy
-  - pytests.unit.states.rabbitmq.test_vhost
-  - integration.states.test_rabbitmq_user
-  - integration.states.test_rabbitmq_vhost
-
 salt/modules/ssh.py:
   - pytests.unit.states.test_ssh_auth
   - pytests.unit.states.test_ssh_known_hosts
