@@ -176,7 +176,6 @@ execution modules
     pyenv
     python
     quota
-    rabbitmq
     rbac_solaris
     rdp
     reg
