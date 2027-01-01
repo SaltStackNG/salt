@@ -204,6 +204,8 @@ requests==2.34.2
     #   opentelemetry-exporter-otlp-proto-http
 rich==15.0.0
     # via typer
+saltext-rabbitmq==0.1.1
+    # via -r requirements/static/pkg/darwin.txt
 setproctitle==1.3.7
     # via -r requirements/base.txt
 setuptools==84.0.0
