@@ -762,6 +762,10 @@ saltext-mysql @ https://github.com/SaltStackNG/saltext-mysql/releases/download/v
     # via
     #   -c requirements/static/pkg/py3.11/linux.lock
     #   -r requirements/static/pkg/linux.txt
+saltext-postgres @ https://github.com/SaltStackNG/saltext-postgres/releases/download/v0.1.0/saltext_postgres-0.1.0-py2.py3-none-any.whl#sha256=b3387d083e2a70843cfae8b38acd9b601c2d73b18d2d94a5690c3a8436cd1b34
+    # via
+    #   -c requirements/static/pkg/py3.11/linux.lock
+    #   -r requirements/static/pkg/linux.txt
 saltext-rabbitmq==0.1.1
     # via
     #   -c requirements/static/pkg/py3.11/linux.lock
