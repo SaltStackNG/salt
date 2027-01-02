@@ -191,7 +191,6 @@ class BadTestModuleNamesTestCase(TestCase):
             "unit.serializers.test_serializers",
             "unit.setup.test_install",
             "unit.setup.test_man",
-            "unit.states.test_postgres",
             "unit.test_doc",
             "unit.test_mock",
             "unit.test_module_names",

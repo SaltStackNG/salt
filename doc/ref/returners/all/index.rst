@@ -15,9 +15,6 @@ returner modules
     local
     local_cache
     multi_returner
-    pgjsonb
-    postgres
-    postgres_local_cache
     rawfile_json
     salt_cache
     sqlalchemy
