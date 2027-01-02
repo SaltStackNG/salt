@@ -166,7 +166,6 @@ execution modules
     pkgin
     pkgng
     pkgutil
-    postgres
     proxy
     ps
     publish

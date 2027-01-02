@@ -69,17 +69,6 @@ state modules
     pkgbuild
     pkgng
     pkgrepo
-    postgres_cluster
-    postgres_database
-    postgres_default_privileges
-    postgres_extension
-    postgres_group
-    postgres_initdb
-    postgres_language
-    postgres_privileges
-    postgres_schema
-    postgres_tablespace
-    postgres_user
     process
     proxy
     pyenv

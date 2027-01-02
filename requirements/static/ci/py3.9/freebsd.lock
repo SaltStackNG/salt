@@ -640,10 +640,6 @@ psycopg-binary==3.2.13 ; python_full_version < '3.10' and implementation_name !=
     # via psycopg
 psycopg-binary==3.3.9 ; python_full_version >= '3.10' and implementation_name != 'pypy'
     # via psycopg
-psycopg2-binary==2.9.12 ; python_full_version < '3.10' and sys_platform != 'win32'
-    # via -r requirements/static/ci/common.txt
-psycopg2-binary==2.9.13 ; python_full_version >= '3.10' and sys_platform != 'win32'
-    # via -r requirements/static/ci/common.txt
 py-cpuinfo==9.0.0
     # via pytest-benchmark
 pyasn1==0.6.4

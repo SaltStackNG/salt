@@ -19,8 +19,6 @@ pillar modules
     gpg
     nacl
     nodegroups
-    postgres
     reclass_adapter
     saltclass
-    sql_base
     stack
