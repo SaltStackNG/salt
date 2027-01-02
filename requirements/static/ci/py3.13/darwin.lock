@@ -388,8 +388,6 @@ psycopg==3.3.9
     # via -r requirements/static/ci/common.txt
 psycopg-binary==3.3.9
     # via psycopg
-psycopg2-binary==2.9.12
-    # via -r requirements/static/ci/common.txt
 py-cpuinfo==9.0.0
     # via pytest-benchmark
 pyasn1==0.6.4
